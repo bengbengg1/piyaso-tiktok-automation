@@ -23,8 +23,8 @@ class Rotation(unittest.TestCase):
 
     def test_rotation(self):
         today = self.plan()
-        self.assertEqual(len(today),12)
-        self.assertEqual(len({j.prefix for j in today+self.plan(1)}),24)
+        self.assertEqual(len(today),10)
+        self.assertEqual(len({j.prefix for j in today+self.plan(1)}),20)
         for channel in self.config['draft_channels']:
             items = [j for j in today+self.plan(1) if j.channel == channel]
             self.assertEqual([j.scheduled_at[11:16] for j in items[:2]], ['12:30','18:30'])
@@ -46,7 +46,7 @@ class Rotation(unittest.TestCase):
                 q.prepare_title(None,a)
             render.assert_not_called()
 
-    def test_brand_tiktok_uses_general_library(self):
-        self.assertIn('tiktok-piyasoo-app',self.config['draft_channels'])
-        self.assertNotIn('instagram-piyasoo-app',self.config['draft_channels'])
-        self.assertEqual(q.city_for(q.Job('clip',1,'etag',None,'tiktok-piyasoo-app')), '')
+    def test_antalya_only(self):
+        self.assertNotIn('tiktok-piyasoo-app',self.config['draft_channels'])
+        self.assertEqual(self.config['buffer_targets']['tiktok-antalya']['handle'],'piyasoo.app')
+        self.assertEqual([q.city_for(j) for j in self.plan() if j.channel=='tiktok-antalya'],['antalya']*2)

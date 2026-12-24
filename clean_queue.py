@@ -135,8 +135,6 @@ def load_rotation(s3, prefix, channels):
 
 
 def city_for(job):
-    if job.channel == 'tiktok-piyasoo-app':
-        return ''  # Brand account uses the general library.
     if job.channel.startswith('tiktok-'):
         city = job.channel.removeprefix('tiktok-')
         if city not in manual_copy.CITIES:

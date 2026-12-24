@@ -19,9 +19,10 @@
     "saturday": 2,
     "sunday": 2
   },
+  "buffer_targets": {"tiktok-antalya": {"handle": "piyasoo.app", "id": "6b02c34a8541f09ecb620771"}},
   "draft_channels": [
     "tiktok-istanbul", "tiktok-ankara", "tiktok-izmir", "tiktok-antalya",
-    "instagram-piyasoo", "tiktok-piyasoo-app"
+    "instagram-piyasoo"
   ],
   "posting_times": {
     "2": ["12:30", "18:30"]

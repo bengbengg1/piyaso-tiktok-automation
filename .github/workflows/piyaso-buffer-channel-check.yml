@@ -14,12 +14,18 @@ jobs:
       BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
       BUFFER_CHANNEL_ID: ${{ secrets.BUFFER_CHANNEL_ID }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Piyasoo kanal eslesmesini salt okunur dogrula
         shell: python
         run: |
           import json, os
           from urllib.request import Request, urlopen
-          expected = '6b02c34a8541f09ecb620771'
+          config = json.load(open('config.json'))
+          binding = config['buffer_targets']['tiktok-antalya']
+          assert 'tiktok-antalya' in config['draft_channels'] and binding['handle'] == 'piyasoo.app'
+          expected = binding['id']
           forbidden = '6ae4e4cd2f1f5ed648245667'
           org = '6ae4ded72e28a1908213f2ba'
           target = os.environ.get('BUFFER_CHANNEL_ID', '').strip()
@@ -44,7 +50,7 @@ jobs:
               raise SystemExit('FAIL: Beklenen Piyasoo TikTok kanali bu anahtarla bulunamadi.')
           if str(channel.get('name') or '').strip().lstrip('@').lower() != 'piyasoo.app':
               raise SystemExit('FAIL: TikTok handle mismatch.')
-          print('Verified @piyasoo.app TikTok. Queue paused:', channel.get('isQueuePaused'))
+          print('Verified Antalya @piyasoo.app TikTok. Queue paused:', channel.get('isQueuePaused'))
           summary = chr(10).join([
               'PASS: Piyasoo hedefi yeni TikTok kanalina eslesti.',
               'Beklenen kanal ID: ' + expected,
