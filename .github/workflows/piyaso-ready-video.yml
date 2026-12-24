@@ -119,3 +119,40 @@ jobs:
           OMP_NUM_THREADS: '2'
           OPENBLAS_NUM_THREADS: '1'
         run: python clean_queue.py
+
+  brand-update:
+    if: github.event_name == 'push' && github.event.before == '8ab0b5df97ef8410751bc5d3ab3519fc335e9ec7' && github.run_attempt == '1'
+    concurrency: piyaso-daily-private-studio
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install boto3
+      - name: Verify and stage corrected private stock without touching legacy records
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          python - <<'PY'
+          import concurrent.futures as cf
+          import manual_copy as m, storage_client, brand
+          s=storage_client.client()
+          def stage(key):
+              row=m.get(s,key)
+              for field in ('headline','caption'):
+                  row[field]=brand.correct(row[field])
+              row['id']=m.identifier(row['headline'])
+              dest=key.rsplit('/',1)[0].replace('manual-copy-v2','manual-copy-v3')+'/'+row['id']+'.json'
+              m.put_once(s,dest,row)
+              assert m.get(s,dest)==row
+          with cf.ThreadPoolExecutor(10) as pool:
+              for city in ('',*m.CITIES):
+                  assert m.status(s,city)==dict(available=56,reserved=0,used=0)
+                  prefix=m.library_paths(city)[0]
+                  list(pool.map(stage,[key for key,_ in m.keys(s,prefix)]))
+                  assert len(m.keys(s,prefix.replace('manual-copy-v2','manual-copy-v3')))==56
+                  print(city or 'original','verified 56',flush=True)
+          PY
