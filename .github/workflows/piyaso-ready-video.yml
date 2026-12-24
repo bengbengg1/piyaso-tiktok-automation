@@ -15,7 +15,7 @@ on:
         type: string
         required: false
       diagnose_only:
-        description: 'Yalnızca bekleyen video sayısını göster'
+        description: 'Yalnızca video, taslak ve cümle sayılarını göster'
         type: boolean
         default: false
   schedule:

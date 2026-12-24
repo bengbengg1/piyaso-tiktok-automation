@@ -211,7 +211,12 @@ def main():
     jobs = pending(s3, os.getenv('SOURCE_KEY', ''), parse_box(os.getenv('MAP_BOX', '')))
     print(f'Bekleyen video sayısı {len(jobs)}', flush=True)
     if args.check:
-        print('Kullanılabilir cümle sayısı', manual_copy.status(s3)['available'])
+        counts = manual_copy.status(s3)
+        print('Kullanılabilir cümle sayısı', counts['available'])
+        print('Ayrılmış cümle sayısı', counts['reserved'])
+        print('Kullanılmış cümle sayısı', counts['used'])
+        print('Tamamlanmış taslak sayısı', sum(
+            row['Key'].endswith('/metadata.json') for row in _list(s3, DRAFTS)))
         return
     if args.prepare:
         config = json.loads(Path(__file__).with_name('config.json').read_text(encoding='utf-8'))
