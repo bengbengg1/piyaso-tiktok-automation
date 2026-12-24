@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 from botocore.exceptions import ClientError
 
+import music_rotation
 import manual_copy
 from social_captions import scheduled_caption, channel_times
 import storage_client
@@ -44,7 +45,7 @@ class Job:
 
     @property
     def output(self):
-        return self.prefix + 'video' + Path(self.key).suffix.lower()
+        return self.prefix + 'video' + ('.mp4' if self.channel else Path(self.key).suffix.lower())
 
 
 def valid_key(key):
@@ -174,10 +175,39 @@ def automatic_instagram(job):
             and os.getenv('INSTAGRAM_AUTO') == 'true')
 
 
+def automatic_delivery(job):
+    if automatic_instagram(job):
+        return 'instagram-automatic'
+    if (job.channel in {'tiktok-'+city for city in manual_copy.CITIES}
+            and str(Path(job.key).parent) == ROTATION + job.channel
+            and os.getenv('GITHUB_EVENT_NAME') == 'schedule'
+            and os.getenv('GITHUB_REF') == 'refs/heads/main'
+            and os.getenv('TIKTOK_AUTO') == 'true'):
+        return 'tiktok-automatic'
+    return None
+
+
+CANVA = 'backgrounds/rotation/tiktok-antalya/Canva.mp4'
+CLEAN_SHA = '14949f59ae59a7f8b3799158c90de416b50985755852df48a4fba6d43e715e1e'
+
+
+def compose(job, source, result, png):
+    # Only the exact reviewed, silent Canva export may bypass OCR.
+    if job.key == CANVA and sha256(source.read_bytes()).hexdigest() == CLEAN_SHA:
+        from clean_video import _restore
+        bounds = (390,590,930,1540)
+        layer = tiktok_title.place(png,1080,1920,bounds)
+        if _restore(source,None,None,result,bounds,layer) != 180:
+            raise RuntimeError('Frame count mismatch')
+        return dict(headline_added=True, map_protection='verified-canva',
+                    protected_xyxy=bounds, title_xyxy=layer[0], text_detection_status='precleaned')
+    return clean_video(source, result, job.box, title_png=png)
+
+
 def _render(s3, job, item):
     # Never use user-controlled filenames on disk or as destination keys.
     with tempfile.TemporaryDirectory() as tmp:
-        ext = Path(job.output).suffix
+        ext = Path(job.key).suffix.lower()
         source, result = Path(tmp)/('source'+ext), Path(tmp)/('video'+ext)
         title = s3.get_object(Bucket=BUCKET, Key=job.prefix+'title.png')
         with closing(title['Body']) as body:
@@ -189,7 +219,7 @@ def _render(s3, job, item):
             shutil.copyfileobj(body, target)
         if source.stat().st_size != job.size:
             raise RuntimeError('İndirme tamamlanmadı')
-        report = clean_video(source, result, job.box, title_png=png)
+        report = compose(job,source,result,png)
         if not report['headline_added']:
             raise RuntimeError('Video cümlesi eklenmedi')
         metadata = {'source': json.dumps(job.key), 'library-id': item['library_id'],
@@ -197,11 +227,12 @@ def _render(s3, job, item):
                     'protected-xyxy': json.dumps(report['protected_xyxy']),
                     'title-xyxy': json.dumps(report['title_xyxy']),
                     'review-required': 'true', 'publish-allowed': 'false'}
-        if automatic_instagram(job):
+        if automatic_delivery(job):
+            result, metadata['track'] = music_rotation.soundtrack(s3,job,result)
             metadata.update({'review-required': 'false', 'publish-allowed': 'true'})
         with result.open('rb') as stream:
             s3.put_object(Bucket=BUCKET, Key=job.output, Body=stream,
-                          ContentType=TYPES[ext], IfNoneMatch='*', Metadata=metadata)
+                          ContentType=TYPES[result.suffix], IfNoneMatch='*', Metadata=metadata)
         return metadata
 
 
@@ -237,8 +268,8 @@ def process(s3, job):
                    emoji_font='iamcal/emoji-data Apple 64' if tiktok_title.GLYPHS.search(item['headline']) else None,
                    text_detection_status=metadata['status'], map_protection=metadata['protection'],
                    human_quality_review_required=True, publish_allowed=False)
-    if automatic_instagram(job) and metadata.get('publish-allowed') == 'true':
-        receipt.update(delivery='instagram-automatic', publish_allowed=True,
+    if automatic_delivery(job) and metadata.get('publish-allowed') == 'true' and metadata.get('track'):
+        receipt.update(delivery=automatic_delivery(job), track=metadata['track'], publish_allowed=True,
                        human_quality_review_required=False)
     if job.channel:
         receipt.update(channel=job.channel, scheduled_at=job.scheduled_at)
@@ -295,6 +326,11 @@ def main():
         jobs = rotation_jobs(s3, config, day, save=args.prepare)
     print(f'Bekleyen video sayısı {len(jobs)}', flush=True)
     if args.check:
+        print('Music count',len(music_rotation.tracks(s3)))
+        for role in config['draft_channels']:
+            folder = ROTATION+role+'/'
+            print(role, 'videos', sum(1 for row in _list(s3,folder) if row['Size']
+                and Path(row['Key']).suffix.lower() in TYPES and str(Path(row['Key']).parent)+'/' == folder))
         for city in manual_copy.CITIES:
             print(city, manual_copy.status(s3, city))
         counts = manual_copy.status(s3)
@@ -305,6 +341,8 @@ def main():
             row['Key'].endswith('/metadata.json') for row in _list(s3, DRAFTS)))
         return
     if args.prepare:
+        if any(automatic_delivery(job) for job in jobs) and not music_rotation.tracks(s3):
+            raise RuntimeError('Private music folder empty')
         prepared = []
         for job in jobs:
             try:
@@ -314,7 +352,11 @@ def main():
                 continue
             prepared.append(job.prefix)
         if os.getenv('GITHUB_OUTPUT'):
+            canva_only = bool(prepared) and all(j.key==CANVA for j in jobs if j.prefix in prepared)
+            if canva_only:
+                canva_only = sha256(s3.get_object(Bucket=BUCKET, Key=CANVA)['Body'].read()).hexdigest()==CLEAN_SHA
             with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as log:
+                log.write(f'precleaned={str(canva_only).lower()}\n')
                 log.write(f'prepared={json.dumps(prepared)}\n')
         return
     # Match exactly the jobs selected before model installation, even if new
