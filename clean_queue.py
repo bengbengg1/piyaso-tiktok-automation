@@ -258,15 +258,15 @@ def main():
     parser.add_argument('--prepare', action='store_true')
     args = parser.parse_args()
     s3 = storage_client.client()
-    jobs = pending(s3, os.getenv('SOURCE_KEY', ''), parse_box(os.getenv('MAP_BOX', '')))
+    source = os.getenv('SOURCE_KEY', '')
+    box = parse_box(os.getenv('MAP_BOX', ''))
+    if box and not source:
+        raise ValueError('Özel harita alanı için tek bir video seçin')
+    jobs = pending(s3, source, box) if source else []
     config = json.loads(Path(__file__).with_name('config.json').read_text(encoding='utf-8'))
     day = datetime.now(ZoneInfo('Europe/Istanbul')).date()
-    if not os.getenv('SOURCE_KEY') and (args.check or args.prepare):
-        rotation = rotation_jobs(s3, config, day, save=args.prepare)
-        if args.prepare:
-            jobs = rotation + jobs[:2]
-        else:
-            jobs = rotation + jobs
+    if not source and (args.check or args.prepare):
+        jobs = rotation_jobs(s3, config, day, save=args.prepare)
     print(f'Bekleyen video sayısı {len(jobs)}', flush=True)
     if args.check:
         counts = manual_copy.status(s3)

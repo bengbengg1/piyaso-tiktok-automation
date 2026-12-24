@@ -46,3 +46,16 @@ Dashboard'da `backgrounds/` içine kullanım izni bulunan videoları, `app_recor
 **Önemli:** Ticari kullanım izni verilmemiş sosyal medya videoları yalnızca hesapta bulunuyor diye izinli sayılmaz. Gerçek kişiler ve müziklerin reklamda kullanımı da kontrol edilmeli.
 
 Cloudflare R2 ücretsiz depolama payı *hesabın genelinde* uygulanır. Ekran görüntüsünde eski `davethemen-media` bucket'ında 54,42 GB vardı; Piyaso'nun oluşturduğu ek videolar ayrıca depolama maliyeti getirebilir. Güncel ücret: https://developers.cloudflare.com/r2/pricing/ .
+
+## Günlük kanal taslakları
+
+`piyaso-tiktok-assets/backgrounds/rotation/` içinde her hesabın videolarını doğrudan kendi klasörüne koyun.
+
+- `tiktok-istanbul/`
+- `tiktok-ankara/`
+- `tiktok-izmir/`
+- `tiktok-antalya/`
+- `instagram-piyasoo/`
+- `instagram-piyasoo-app/`
+
+Boş klasörler atlanır. Günlük işlem 12.30 ve 18.30 için kanal başına iki özel taslak planlar. Eski `backgrounds/ready/` dosyaları yalnızca tek dosya elle seçilince işlenir. Taslaklar R2 içinde kalır. Kanal ve saat bilgisi her taslağın metadata.json dosyasına yazılır.
