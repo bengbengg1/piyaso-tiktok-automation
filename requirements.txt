@@ -1,3 +1,5 @@
 Pillow==11.3.0
 opencv-python-headless==4.11.0.86
 boto3==1.43.18
+av==17.0.0
+regex==2025.11.3

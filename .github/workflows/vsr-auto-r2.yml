@@ -1,7 +1,7 @@
 # Upload this single file to .github/workflows/vsr-auto-r2.yml
 # Auto-discovers new R2 media, no filenames or manually drawn masks.
 # Private review only: NEVER posts to Buffer or TikTok.
-name: Piyaso - R2 otomatik yazı temizleme (inceleme)
+name: Piyaso - Eski ham klip incelemesi (manuel)
 
 on:
   workflow_dispatch:
@@ -26,10 +26,6 @@ on:
         type: boolean
         required: true
         default: false
-  schedule:
-    # Scan newly uploaded media every 6 hours (UTC).
-    # GitHub may delay scheduled workflow runs.
-    - cron: "17 */6 * * *"
 
 permissions:
   contents: read
@@ -47,8 +43,7 @@ jobs:
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       R2_ASSETS_BUCKET: piyaso-tiktok-assets
-      # Safe by default: scheduled runs only prepare previews until explicitly enabled.
-      RUN_AI: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_ai) || (github.event_name == 'schedule' && vars.VSR_AUTO_AI_ENABLED == 'true') }}
+      RUN_AI: ${{ inputs.run_ai }}
       RETRY_FAILED: ${{ github.event_name == 'workflow_dispatch' && inputs.retry_failed || false }}
       MAX_VIDEOS: ${{ github.event_name == 'workflow_dispatch' && inputs.max_videos || 1 }}
       MAX_SECONDS: ${{ github.event_name == 'workflow_dispatch' && inputs.max_seconds || 18 }}

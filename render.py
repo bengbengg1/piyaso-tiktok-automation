@@ -1,18 +1,18 @@
-"""Produce 2 or 3 daily TikTok video edits from owner-supplied footage.
+"""Replace the old writing on one prepared video. Legacy ad composition is available as render_day().
 
 Depends on GitHub projects FFmpeg/FFmpeg and python-pillow/Pillow.
 No third-party video/source contents are bundled in this repository.
 """
 from __future__ import annotations
 
-import argparse
 import datetime as dt
 import json
 import subprocess
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
+from tiktok_title import font
 
 import auto_text
 import ai_text_removal
@@ -20,24 +20,10 @@ import ai_text_removal
 ROOT = Path(__file__).resolve().parent
 DAY_NAMES = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 EPOCH = dt.date(2026, 1, 1)
-FONTS = [
-    "/usr/share/fonts/opentype/inter/InterDisplay-Bold.otf",
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-    "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf",
-    "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
-    "C:/Windows/Fonts/arialbd.ttf",
-]
 
 
 def load_json(name):
     return json.loads((ROOT / name).read_text(encoding="utf-8"))
-
-
-def font(size):
-    for candidate in FONTS:
-        if Path(candidate).exists():
-            return ImageFont.truetype(candidate, size)
-    return ImageFont.load_default()
 
 
 def day_count(day, config):
@@ -412,14 +398,9 @@ def render_day(day, width=None, height=None, daily_copy_path=None):
 
 
 def main():
-    parser=argparse.ArgumentParser(description="Piyaso: her gün 2 ya da 3 TikTok videosu üret")
-    parser.add_argument("--date",default=dt.datetime.now(ZoneInfo("Europe/Istanbul")).date().isoformat())
-    parser.add_argument("--width",type=int)
-    parser.add_argument("--height",type=int)
-    parser.add_argument("--daily-copy",type=Path,help="Yapay zekâ günlük reklam metinleri JSON dosyası")
-    args=parser.parse_args()
-    result=render_day(dt.date.fromisoformat(args.date),args.width,args.height,args.daily_copy)
-    print(json.dumps({"day":result["date"],"videos":result["count"],"times":[x["time"] for x in result["items"]]},ensure_ascii=False))
+    from clean_video import main as clean_main
+    clean_main(require_headline=True)
 
-if __name__=="__main__":
+
+if __name__ == "__main__":
     main()

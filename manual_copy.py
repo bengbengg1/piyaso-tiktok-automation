@@ -6,7 +6,7 @@ S3 keys:
   state/manual-copy/used/<sha>.json   -- immutable use audit; stock removed on success
 
 Claim-first prevents another day using the same line even after a failed render.
-The day's claim is reused on retry. No Groq, LLM, automatic writing or fallback.
+A prepared video retains its claim across retries and dates. No Groq, LLM, automatic writing or fallback.
 """
 from __future__ import annotations
 
@@ -159,19 +159,9 @@ def parse_batch(content):
 
 def check_renderable(item):
     """Reject text that cannot fit actual 720p TikTok layout before stock addition."""
-    import render
-    from PIL import Image, ImageDraw
+    from tiktok_title import layout
     cfg = json.loads((ROOT / 'config.json').read_text(encoding='utf-8'))
-    hbox = cfg['headline_box']
-    w, h = 720, 1280
-    margin = max(6, int(w * .015))
-    width = int(w * hbox['width']) - 2 * margin
-    height = int(h * hbox['height']) - 2 * margin
-    try:
-        render.fit_lines(ImageDraw.Draw(Image.new('RGB', (8, 8))), item['headline'],
-                         width, height, max_lines=5, suggested=max(22, int(w * .07)))
-    except ValueError as exc:
-        raise ValueError('Bu yazı 720p videoya sığmıyor; kısaltın: ' + item['headline']) from exc
+    layout(item['headline'], 720, 1280, (0, 384, 376, 1166))
     if len(item['caption'] + ' ' + cfg['hashtags']) > 150:
         raise ValueError('Bu açıklama etiketlerle birlikte 150 karakteri aşıyor')
 
@@ -230,7 +220,11 @@ def list_available(s3):
     return results
 
 
-def reserve_for_day(s3, day, selected):
+class StockEmpty(RuntimeError):
+    """Wait for the user's next batch without marking a video as failed."""
+
+
+def reserve_for_day(s3, day, selected, *, video_id=None):
     """Atomic, retry-safe assignment. `selected` are preflight's ordered video dicts."""
     dt.date.fromisoformat(day)
     names = [p['name'] for p in selected]
@@ -238,8 +232,14 @@ def reserve_for_day(s3, day, selected):
         raise ValueError('Her slot için farklı kaynak video gerekli')
     claims = _all_claims(s3)
     assigned = {}
+    if video_id is not None and (not video_id or len(names) != 1):
+        raise ValueError('Hazır video için tek bir kaynak gerekli')
     for claim in claims.values():
-        if claim.get('date') == day:
+        if claim.get('video_id') != video_id:
+            continue
+        if video_id is not None or claim.get('date') == day:
+            # A retry after midnight must keep the same headline and receipt.
+            day = claim['date']
             slot = claim.get('slot')
             if not isinstance(slot, int) or not 1 <= slot <= len(names):
                 raise RuntimeError('Önceki günlük metin rezervasyonu güncel planla uyuşmuyor')
@@ -247,16 +247,18 @@ def reserve_for_day(s3, day, selected):
                 raise RuntimeError('Önceki günlük cümle ile video eşleşmesi değişmiş')
             assigned[slot] = claim
     free = []
+    missing = len(names) - len(assigned)
     for key, _ in keys(s3, STOCK):
+        if video_id is not None and len(free) >= missing:
+            break
         id_ = key[len(STOCK):-5]
-        if id_ in claims:
+        if id_ in claims or get(s3, USED + id_ + '.json') is not None:
             continue
         record = get(s3, key)
         if record is not None:
             free.append(record)
-    missing = len(names) - len(assigned)
     if len(free) < missing:
-        raise RuntimeError(f'Reklam cümlesi yetersiz: gereken {missing}, kullanılabilir {len(free)}. '
+        raise StockEmpty(f'Reklam cümlesi yetersiz: gereken {missing}, kullanılabilir {len(free)}. '
                            'Yeni cümle eklenene kadar günlük video üretilmez.')
     used_this_round = set()
     for slot, name in enumerate(names, 1):
@@ -268,6 +270,8 @@ def reserve_for_day(s3, day, selected):
                 continue
             claim = {'schema': 1, 'id': id_, 'date': day, 'slot': slot,
                      'source_clip': name, 'headline': item['headline'], 'caption': item['caption']}
+            if video_id is not None:
+                claim['video_id'] = video_id
             if put_once(s3, CLAIMS + id_ + '.json', claim):
                 assigned[slot] = claim
                 used_this_round.add(id_)
@@ -296,7 +300,8 @@ def finalize_day(s3, day, document):
         claim = get(s3, CLAIMS + id_ + '.json')
         if (claim is None or claim.get('date') != day or claim.get('slot') != item['slot']
                 or claim.get('source_clip') != item['source_clip']
-                or claim.get('headline') != item['headline']):
+                or claim.get('headline') != item['headline']
+                or claim.get('caption') != item['caption']):
             raise RuntimeError('Reklam kullanım kaydı ile rezervasyon eşleşmiyor')
         used_record = {**claim, 'status': 'used_in_private_video'}
         if not put_once(s3, USED + id_ + '.json', used_record):

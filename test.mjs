@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import worker from './src/index.js';
+import worker from './index.js';
 
 const data = new TextEncoder().encode('test-video');
 const accessed = [];
@@ -32,6 +32,9 @@ assert.equal(accessed[3], 'published/piyaso/2026-11-01/01_1300/video.mp4.mov');
 assert.equal(accessed[4], 'published/piyaso/2026-11-01/01_1300/ScreenRecording_2026 14-01-49_1.mp4');
 const privatePaths = [
   '/backgrounds/clip.mp4',
+  '/backgrounds/ready/clip.mp4',
+  '/drafts/piyaso/clean/78cb96a0514b5776f284db6fd540/video.mp4',
+  '/piyaso/clean/78cb96a0514b5776f284db6fd540/video.mp4',
   '/app_recordings/app_recording.mp4',
   '/state/piyaso/2026-11-01/01_1300/confirmed.json',
   '/published/piyaso/2026-11-01/01_1300/video.mp4',

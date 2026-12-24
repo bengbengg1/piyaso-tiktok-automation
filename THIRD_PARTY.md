@@ -21,3 +21,9 @@ MoviePy ve Remotion gerekmiyor. v9 ile VSR yapay zekâlı yazı silme eklendi. �
 - Source and model weights are NOT bundled. The project is cloned separately to `vendor/video-subtitle-remover/` by `scripts/get_vsr.sh` and installed under its own Python environment.
 - AI models (STTN/LAMA/ProPainter) and dependencies have their own license/resource requirements. Review upstream for any commercial use and redistributed model licenses.
 - This project's adapter is `ai_text_removal.py`. An unavailable backend aborts the job without replacing the text via FFmpeg `delogo` and without submitting to Buffer.
+
+## Yazı tipleri
+
+[TikTok Sans](https://github.com/tiktok/TikTokSans) yazı tipinin değişken TTF dosyası [Google Fonts](https://github.com/google/fonts/tree/main/ofl/tiktoksans) deposundan değiştirilmeden alındı. Copyright 2024 TikTok Inc. [SIL Open Font License 1.1](fonts/OFL.txt). Git dosya kimliği `a5ec72a2a33c4694b0affba85325e51f115f7ba7`.
+
+Apple Color Emoji macOS sistemindeki AppKit aracılığıyla kullanılır. Apple fontu bu projeye dahil edilmez.

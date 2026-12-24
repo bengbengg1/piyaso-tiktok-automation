@@ -1,0 +1,241 @@
+"""Process ready uploads once, preserving the previous raw footage library."""
+from __future__ import annotations
+
+import argparse
+from contextlib import closing
+from dataclasses import dataclass
+from datetime import datetime
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import shutil
+import tempfile
+from zoneinfo import ZoneInfo
+
+from botocore.exceptions import ClientError
+
+import manual_copy
+import storage_client
+import tiktok_title
+from clean_video import clean_video, parse_box, TYPES
+
+INBOX = 'backgrounds/ready/'
+DRAFTS = 'drafts/piyaso/ready/'
+BUCKET = storage_client.bucket_name('assets')
+
+
+@dataclass(frozen=True)
+class Job:
+    key: str
+    size: int
+    etag: str
+    box: tuple | None
+
+    @property
+    def prefix(self):
+        identity = json.dumps([self.key, self.size, self.etag, self.box], ensure_ascii=False)
+        return DRAFTS + sha256(identity.encode()).hexdigest()[:28] + '/'
+
+    @property
+    def output(self):
+        return self.prefix + 'video' + Path(self.key).suffix.lower()
+
+
+def valid_key(key):
+    if not key.startswith('backgrounds/') or '..' in key:
+        return False
+    try:
+        storage_client.valid_path(key)
+    except ValueError:
+        return False
+    return Path(key).parent.as_posix() in ('backgrounds', INBOX.rstrip('/')) and Path(key).suffix.lower() in TYPES
+
+
+def _list(s3, prefix):
+    pages = s3.get_paginator('list_objects_v2').paginate(Bucket=BUCKET, Prefix=prefix)
+    for page in pages:
+        yield from page.get('Contents', [])
+
+
+def pending(s3, key='', box=None):
+    if key:
+        # Manual reruns can target one existing file without moving it.
+        if not valid_key(key):
+            raise ValueError('Geçersiz R2 video yolu')
+        head = s3.head_object(Bucket=BUCKET, Key=key)
+        rows = [dict(Key=key, Size=head['ContentLength'], ETag=head['ETag'])]
+    else:
+        if box:
+            raise ValueError('Özel harita alanı için tek bir video seçin')
+        rows = sorted(_list(s3, INBOX), key=lambda row: row['LastModified'])
+    if not rows:
+        return []
+    existing = {item['Key'] for item in _list(s3, DRAFTS)}
+    jobs = []
+    for row in rows:
+        if not valid_key(row['Key']) or not row['Size'] or not row.get('ETag'):
+            if key:
+                raise ValueError('Boş veya geçersiz R2 videosu')
+            continue
+        job = Job(row['Key'], row['Size'], row['ETag'], box)
+        if job.prefix+'metadata.json' in existing or (not key and job.prefix+'failed.json' in existing):
+            continue
+        jobs.append(job)
+    return jobs
+
+
+def _claim(s3, job):
+    today = datetime.now(ZoneInfo('Europe/Istanbul')).date().isoformat()
+    return manual_copy.reserve_for_day(s3, today, [{'name': job.key}], video_id=job.prefix)
+
+
+def prepare_title(s3, job):
+    item = _claim(s3, job)['items'][0]
+    key = job.prefix+'title.png'
+    try:
+        saved = s3.head_object(Bucket=BUCKET, Key=key)
+    except ClientError as exc:
+        if not manual_copy.not_found(exc):
+            raise
+        png = tiktok_title.prepare(item['headline'])
+        s3.put_object(Bucket=BUCKET, Key=key, Body=png, IfNoneMatch='*',
+                      ContentType='image/png', Metadata={'library-id': item['library_id']})
+    else:
+        if saved['Metadata'].get('library-id') != item['library_id']:
+            raise RuntimeError('Başlık ile cümle kaydı farklı')
+
+
+def _render(s3, job, item):
+    # Never use user-controlled filenames on disk or as destination keys.
+    with tempfile.TemporaryDirectory() as tmp:
+        ext = Path(job.output).suffix
+        source, result = Path(tmp)/('source'+ext), Path(tmp)/('video'+ext)
+        title = s3.get_object(Bucket=BUCKET, Key=job.prefix+'title.png')
+        with closing(title['Body']) as body:
+            if title['Metadata'].get('library-id') != item['library_id']:
+                raise RuntimeError('Başlık ile cümle kaydı farklı')
+            png = body.read(2*1024*1024)
+        obj = s3.get_object(Bucket=BUCKET, Key=job.key, IfMatch=job.etag)
+        with closing(obj['Body']) as body, source.open('wb') as target:
+            shutil.copyfileobj(body, target)
+        if source.stat().st_size != job.size:
+            raise RuntimeError('İndirme tamamlanmadı')
+        report = clean_video(source, result, job.box, title_png=png)
+        if not report['headline_added']:
+            raise RuntimeError('Video cümlesi eklenmedi')
+        metadata = {'source': json.dumps(job.key), 'library-id': item['library_id'],
+                    'status': report['text_detection_status'], 'protection': report['map_protection'],
+                    'protected-xyxy': json.dumps(report['protected_xyxy']),
+                    'title-xyxy': json.dumps(report['title_xyxy']),
+                    'review-required': 'true', 'publish-allowed': 'false'}
+        with result.open('rb') as stream:
+            s3.put_object(Bucket=BUCKET, Key=job.output, Body=stream,
+                          ContentType=TYPES[ext], IfNoneMatch='*', Metadata=metadata)
+        return metadata
+
+
+def process(s3, job):
+    doc = _claim(s3, job)
+    item = doc['items'][0]
+    # Resume after a partial upload without rendering twice or consuming another line.
+    try:
+        metadata = s3.head_object(Bucket=BUCKET, Key=job.output)['Metadata']
+    except ClientError as exc:
+        if not manual_copy.not_found(exc):
+            raise
+        metadata = _render(s3, job, item)
+    if metadata.get('library-id') != item['library_id']:
+        raise RuntimeError('Kayıtlı videonun cümlesi farklı')
+    config = json.loads(Path(__file__).with_name('config.json').read_text(encoding='utf-8'))
+    caption = (item['caption'] + ' ' + config['hashtags']).strip()
+    body = (caption + '\n').encode()
+    key = job.prefix+'caption.txt'
+    try:
+        s3.put_object(Bucket=BUCKET, Key=key, Body=body, ContentType='text/plain; charset=utf-8',
+                      IfNoneMatch='*')
+    except ClientError as exc:
+        if not manual_copy.already_exists(exc):
+            raise
+        with closing(s3.get_object(Bucket=BUCKET, Key=key)['Body']) as obj:
+            if obj.read(len(body)+1) != body:
+                raise RuntimeError('Kayıtlı açıklama farklı') from exc
+    manual_copy.finalize_day(s3, doc['date'], doc)
+    receipt = dict(source_key=job.key, library_id=item['library_id'], headline=item['headline'],
+                   caption=caption, manual_copy=True, headline_font='TikTok Sans Bold',
+                   emoji_font='Apple Color Emoji' if tiktok_title.GLYPHS.search(item['headline']) else None,
+                   text_detection_status=metadata['status'], map_protection=metadata['protection'],
+                   human_quality_review_required=True, publish_allowed=False)
+    key = job.prefix+'metadata.json'
+    if not manual_copy.put_once(s3, key, receipt) and manual_copy.get(s3, key) != receipt:
+        raise RuntimeError('Kayıtlı video bilgileri farklı')
+    return receipt
+
+
+def run(s3, jobs):
+    failures = 0
+    for job in jobs:
+        try:
+            report = process(s3, job)
+        except manual_copy.StockEmpty:
+            # Nothing is generated, published or marked bad while stock is empty.
+            raise
+        except Exception as error:
+            failures += 1
+            # Leave failed inputs for explicit retry. Don't starve later uploads.
+            print(f'Hata {job.prefix} ({type(error).__name__})', flush=True)
+            failure = {'source': job.key, 'error': type(error).__name__}
+            try:
+                s3.put_object(Bucket=BUCKET, Key=job.prefix+'failed.json', IfNoneMatch='*',
+                              Body=json.dumps(failure).encode(), ContentType='application/json')
+            except ClientError as conflict:
+                if conflict.response['Error']['Code'] not in ('412', 'PreconditionFailed'):
+                    raise
+            continue
+        status = 'Kütüphanedeki cümle ve açıklama eklendi'
+        line = f'- {status} · `{job.output}` · Harita koruması `{report["map_protection"]}`'
+        print(line, flush=True)
+        if os.getenv('GITHUB_STEP_SUMMARY'):
+            with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as log:
+                log.write(line+'\n')
+    if failures:
+        raise RuntimeError(f'{failures} video işlenemedi')
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--check', action='store_true')
+    parser.add_argument('--prepare', action='store_true')
+    args = parser.parse_args()
+    s3 = storage_client.client()
+    jobs = pending(s3, os.getenv('SOURCE_KEY', ''), parse_box(os.getenv('MAP_BOX', '')))
+    print(f'Bekleyen video sayısı {len(jobs)}', flush=True)
+    if args.check:
+        print('Kullanılabilir cümle sayısı', manual_copy.status(s3)['available'])
+        return
+    if args.prepare:
+        config = json.loads(Path(__file__).with_name('config.json').read_text(encoding='utf-8'))
+        today = datetime.now(ZoneInfo('Europe/Istanbul')).strftime('%A').lower()
+        prepared = []
+        for job in jobs[:config['weekly_plan'][today]]:
+            try:
+                prepare_title(s3, job)
+            except manual_copy.StockEmpty:
+                if not prepared:
+                    raise
+                print('Kalan videolar yeni cümle bekliyor.')
+                break
+            prepared.append(job.prefix)
+        if os.getenv('GITHUB_OUTPUT'):
+            with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as log:
+                log.write(f'prepared={json.dumps(prepared)}\n')
+        return
+    # Match exactly the jobs selected before model installation, even if new
+    # files appeared in the meantime. Never fall back to Linux emoji fonts.
+    selected = json.loads(os.environ['PREPARED_JOBS'])
+    by_prefix = {job.prefix: job for job in jobs}
+    run(s3, [by_prefix[key] for key in selected if key in by_prefix])
+
+
+if __name__ == '__main__':
+    main()

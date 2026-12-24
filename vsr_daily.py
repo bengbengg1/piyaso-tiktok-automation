@@ -16,10 +16,15 @@ def clean_or_detect_empty(python, backend, source, output, *, timeout=4800):
     if source.resolve() == output.resolve():
         raise ValueError('VSR input and output must differ')
     output.unlink(missing_ok=True)
-    command = [str(python), str(backend), '-i', str(source), '-o', str(output),
-               '--inpaint-mode', 'sttn-det']
+    source, output = source.resolve(), output.resolve()
+    executable = Path(shutil.which(python) or python).absolute()
+    command = [str(executable), str(Path(backend).resolve()), '-i', str(source),
+               '-o', str(output), '--inpaint-mode', 'sttn-det']
     with tempfile.TemporaryFile(mode='w+b') as log:
-        result = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT,
+        # Isolate VSR's relative config files and keep R2 credentials out of the model.
+        env = {key: val for key, val in os.environ.items() if not key.startswith("R2_")}
+        result = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, env=env,
+                                cwd=output.parent,
                                 timeout=timeout, check=False)
         log.seek(0, 2)
         log.seek(max(0, log.tell() - 32768))
