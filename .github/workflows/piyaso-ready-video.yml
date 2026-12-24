@@ -119,3 +119,99 @@ jobs:
           OMP_NUM_THREADS: '2'
           OPENBLAS_NUM_THREADS: '1'
         run: python clean_queue.py
+
+  city-init:
+    if: github.event_name == 'push' && github.event.before == '4239eaad5e16c35f300ca80b093892b5bb10fb2d' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Authorize only the matching city batch for ten minutes
+        env: &r2
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          cat > review.pem <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIEBTCCAm2gAwIBAgIUbgMvaK9y02FvOJ5r0ErtmT0OhUUwDQYJKoZIhvcNAQEL
+          BQAwEjEQMA4GA1UEAwwHUHJldmlldzAeFw0yNjEyMjQxNTMwMzBaFw0yNjEyMjUx
+          NTMwMzBaMBIxEDAOBgNVBAMMB1ByZXZpZXcwggGiMA0GCSqGSIb3DQEBAQUAA4IB
+          jwAwggGKAoIBgQDo0thKqYAMNZDL24lkX2CnHcMoKc2VtH4IT7ENENPYoCT9aWs4
+          m+Sc3tOQDtUVvlWFoHOn0TUjCbkhjGd6m6o0NcAaUJHB0bjEHNnubTndck1tllD3
+          BAOAuzLiMuJYyywSqbG4/NO2LfXL743oNeZFZOMk0e+ALIWQ2qfrDckTom6kpEhs
+          i2fJ5dE4iMTOZ0sJO+hwNkb7xNhhQFDxhC8mGVvZby+6ctCFDHCajTwWe2yQqxuL
+          ZSzv5Zu4gQYshzQzf5FQYPWxN9sn0Vd8gd6oFDRVtVobKxctQHwqGk/iSOYaMYEM
+          D5cqcPyi4S81jOPWI2UUl3QJ2K3H7qaIPa3dPYerwlaHygI/T9VxtwaNuxEOkiNC
+          lUOP1sDIkCZssC/qGDOgCDVP3/NeEG8L1tQzSiNTVrMIBnHd9qaRvGej60InMEJj
+          lktFjHuAUh0ceBylz6UIZOEWQZjBrUR+jEBQvArxGSI5oCfnUqZlF/uT5Ej32twE
+          v9CKT5E2I0FaH8ECAwEAAaNTMFEwHQYDVR0OBBYEFImm8qdP/8fNWdTk1v5iK1cN
+          uGghMB8GA1UdIwQYMBaAFImm8qdP/8fNWdTk1v5iK1cNuGghMA8GA1UdEwEB/wQF
+          MAMBAf8wDQYJKoZIhvcNAQELBQADggGBADGGdHxq3Gkv/eSZ6Lvi+ijruzpwQ96u
+          pd4f+3kCCBNtwW4LWf+/vHa3ohMhtRWlSxI6oGnqQ9ayubzFji9jJCZGTOwi6vXh
+          OsfIiWq6BXCCvVqw8r4hzK/bW576q7c3LA+JjNV3ItmymbvCCqmaZcIxuZCKx4NN
+          hMUB3NXPdDT6e5F5Jt+2ImhtOJ4s9PNjZvHhgvO/4misb48ku2n9xVXadQdPuKIo
+          4cZvoSwG1M+D5/QgxjyY8dHjwIz0VU4bK5y6Duyugro0AyB/fRf/81mFENolZMFw
+          QiNlUrJIVMXsYWWOdyczwNwg1eWBOrUY2sVVM0a+DgPdtExA1YKREYvPIdpgRqYR
+          56ZXNNFMaht+E5Yr1Lvdpo9ifLy3ncAiFHyIUJjcVO496bsfgA9nBen3mDccC6zY
+          kcE53UT8028iiwH3BZvE17TEsJzawtzuph6FtPc1ndVmAE4LpA7oFQgKmgnLsX2X
+          JVyNhre0/gX1/npT87IjqwC76zVU5OFTaQ==
+          -----END CERTIFICATE-----
+          CERT
+          echo 'state/manual-copy-v2/import/first.json' > source.key
+          python - <<'PY' | openssl cms -encrypt -binary -aes-256-gcm -outform DER -out city.cms review.pem
+          import storage_client as r
+          print(r.client().generate_presigned_url('put_object',Params=dict(Bucket=r.BUCKET,Key=open('source.key').read().strip(),ContentType='application/json',ContentMD5='yRLIfyBlUHfWcFqNLizdjA==',IfNoneMatch='*'),ExpiresIn=600))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: upload-once
+          path: city.cms
+          retention-days: 1
+      - name: Verify and initialize empty city libraries
+        env: *r2
+        run: |
+          python - <<'PY'
+          import manual_copy as m,storage_client as r,hashlib,json,time,concurrent.futures as cf
+          from botocore.exceptions import ClientError
+          s=r.client()
+          root='state/manual-copy-v2/'
+          for _ in range(110):
+              try:
+                  b=s.get_object(Bucket=r.BUCKET,Key=root+'import/first.json')['Body'].read()
+                  break
+              except ClientError as e:
+                  if not m.not_found(e): raise
+                  time.sleep(5)
+          assert hashlib.sha256(b).hexdigest()=='71c58cd78c75eb690a14643eed77bf9177ad7ed4efcc3b905f4cafc42acfb812'
+          cities=json.loads(b)
+          assert set(cities)=={'istanbul','ankara','izmir','antalya'}
+          with cf.ThreadPoolExecutor(8) as pool:
+              claims=[k for k,_ in m.keys(s,m.CLAIMS)]
+              originals=list(pool.map(lambda k:m.get(s,k),claims))
+              assert len(originals)==56 and m.status(s)==dict(available=0,reserved=38,used=18)
+              records={}
+              for city,rows in [('',originals)]+list(cities.items()):
+                  prefix=root+(city+'/' if city else '')
+                  for row in rows:
+                      title=row if city else row['headline']
+                      ident=m.identifier(title)
+                      records[prefix+'stock/'+ident+'.json']=dict(schema=1,id=ident,headline=title,caption=m.DEFAULT_CAPTION if city else row['caption'])
+              assert len(records)==280
+              def save(key):
+                  if not m.put_once(s,key,records[key]):
+                      assert m.get(s,key)==records[key]
+                  assert m.get(s,key)==records[key]
+              list(pool.map(save,records))
+              for city in ['',*cities]:
+                  prefix=root+(city+'/' if city else '')
+                  assert len(m.keys(s,prefix+'stock/'))==56 and not m.keys(s,prefix+'claims/') and not m.keys(s,prefix+'used/')
+                  print(city or 'original',56,'available',flush=True)
+          PY
