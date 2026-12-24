@@ -1,34 +1,20 @@
 name: Verify Instagram channels without posting
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/buffer-instagram.yml']
 permissions:
   contents: read
 jobs:
-  check:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 4
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Count distinct Instagram channels
+      - run: python -m pip install boto3
+      - run: python buffer_instagram.py
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_INSTAGRAM_API_KEY }}
-        shell: python
-        run: |
-          import os, sys
-          sys.path.insert(0, os.getcwd())
-          import buffer_setup
-          if not os.environ.get('BUFFER_API_KEY'):
-              raise SystemExit('Instagram key missing')
-          try:
-              rows = buffer_setup.list_channels()
-          except Exception as err:
-              raise SystemExit('Buffer read failed: '+type(err).__name__) from None
-          channels = {row['id'] for row in rows if row.get('id') and str(row.get('service')).lower()=='instagram'}
-          print('Instagram channels visible:',len(channels))
-          if len(channels)<2:
-              raise SystemExit('Need both Instagram channels')
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
