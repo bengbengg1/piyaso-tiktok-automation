@@ -1,0 +1,53 @@
+import json
+from datetime import datetime, timezone
+from io import BytesIO
+import unittest
+import panel_catalog as app
+
+
+class Storage:
+    def __init__(self, day):
+        self.day = day
+
+    def get_paginator(self, name):
+        assert name == 'list_objects_v2'
+        return self
+
+    def paginate(self, Bucket, Prefix):
+        assert Bucket == app.BUCKET
+        keys = [app.VIDEOS+'tiktok-antalya/izle.mp4', app.VIDEOS+'tiktok-antalya/../other.mp4',
+                app.VIDEOS+'instagram-piyasoo/test.mov', app.VIDEOS+'unrelated/test.mov',
+                app.TRACKS+'test.mp3', app.TRACKS+'archived/test.mp3',app.TRACKS+'x.m4a',
+                app.TITLES+'antalya/stock/'+'a'*32+'.json',app.TITLES+'stock/'+'b'*32+'.json',
+                app.TITLES+'config.json',app.TITLES+'old/stock/'+'a'*32+'.json',
+                app.DRAFTS+next(app.slots(self.day))+'/tiktok-confirmed.json',
+                app.DRAFTS+next(app.slots(self.day))+'/video.mp4',app.DRAFTS+'other/metadata.json']
+        for k in keys:
+            if k.startswith(Prefix):
+                yield {'Contents':[dict(Key=k,Size=128,ETag='"abcdef"',LastModified=self.day)]}
+
+    def generate_presigned_url(self, method, Params, ExpiresIn, HttpMethod):
+        assert method=='get_object' and HttpMethod=='GET'
+        assert Params['Bucket']==app.BUCKET and ExpiresIn <= 6*3600
+        return 'mock-read'
+
+    def put_object(self, Bucket, Key, Body, **kwargs):
+        assert Bucket==app.BUCKET and Key==app.DEST and kwargs['CacheControl']=='private, no-store'
+        self.data = Body
+
+    def get_object(self, Bucket, Key):
+        assert Bucket==app.BUCKET and Key==app.DEST
+        return {'Body':BytesIO(self.data)}
+
+
+class Dashboard(unittest.TestCase):
+    def test_private_catalog(self):
+        now = datetime(2026,12,24,23,tzinfo=timezone.utc)
+        s = Storage(now)
+        app.publish(s, now)
+        index = json.loads(s.data)
+        self.assertEqual([len(index['lists'][p]) for p in [app.VIDEOS,app.TRACKS,app.TITLES,app.DRAFTS]], [2,1,2,1])
+        self.assertEqual(len(index['reads']), 8)
+        self.assertFalse(any(k.startswith(app.DRAFTS) for k in index['reads']))
+        self.assertFalse(any('archived' in k or 'other' in k or '..' in k for k in index['reads']))
+        self.assertEqual(len(set(app.slots(now))), 13)
