@@ -12,7 +12,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from PIL import Image, ImageDraw
-from tiktok_title import font
+from tiktok_title import font, GLYPHS, title_layer, CANVAS
 
 import auto_text
 import ai_text_removal
@@ -181,6 +181,15 @@ def phone_geometry(w, h, path, spec):
     return x, y, ow, oh
 
 
+def draw_emoji_title(pic, headline, bounds, margin):
+    x1, y1, x2, y2 = bounds
+    _, pixels = title_layer(headline, *CANVAS, None)
+    layer = Image.fromarray(pixels[:, :, [2, 1, 0, 3]])
+    layer = layer.crop(layer.getbbox())
+    layer.thumbnail((max(1, x2-x1-2*margin), max(1, y2-y1-2*margin)), Image.Resampling.LANCZOS)
+    pic.alpha_composite(layer, ((x1+x2-layer.width)//2, (y1+y2-layer.height)//2))
+
+
 def make_overlay(path, w, h, headline, config, masks, title_area, phone):
     pic = Image.new("RGBA", (w,h), (0,0,0,0))
     d = ImageDraw.Draw(pic)
@@ -189,15 +198,18 @@ def make_overlay(path, w, h, headline, config, masks, title_area, phone):
         # No colored headline card, no footer, no title badge or phone label.
         x1,y1,x2,y2=px_rect(title_area,w,h)
         margin=max(6,int(w*.015))
-        lines,f,lineh=fit_lines(d,headline,x2-x1-2*margin,y2-y1-2*margin,
-                                  max_lines=5,suggested=max(22,int(w*.07)))
-        yy=y1+(y2-y1-len(lines)*lineh)//2
-        for line in lines:
-            bb=d.textbbox((0,0),line,font=f)
-            xx=x1+(x2-x1-(bb[2]-bb[0]))//2
-            d.text((xx,yy),line,font=f,fill="white",
-                   stroke_width=max(2,int(w*.006)),stroke_fill="black")
-            yy+=lineh
+        if GLYPHS.search(headline):
+            draw_emoji_title(pic, headline, (x1,y1,x2,y2), margin)
+        else:
+            lines,f,lineh=fit_lines(d,headline,x2-x1-2*margin,y2-y1-2*margin,
+                                      max_lines=5,suggested=max(22,int(w*.07)))
+            yy=y1+(y2-y1-len(lines)*lineh)//2
+            for line in lines:
+                bb=d.textbbox((0,0),line,font=f)
+                xx=x1+(x2-x1-(bb[2]-bb[0]))//2
+                d.text((xx,yy),line,font=f,fill="white",
+                       stroke_width=max(2,int(w*.006)),stroke_fill="black")
+                yy+=lineh
         px,py,pw,ph=phone
         d.rounded_rectangle((px-5,py-5,px+pw+5,py+ph+5),
                             radius=max(6,w//60),outline=(248,248,248,255),width=max(2,w//190))
@@ -211,13 +223,16 @@ def make_overlay(path, w, h, headline, config, masks, title_area, phone):
     radius = max(4,int(w*.025))
     d.rounded_rectangle((x1,y1,x2,y2), radius=radius, fill=(14,19,29,255), outline=(84,206,148,230), width=max(1,w//400))
     margin = max(8,int(w*.045))
-    lines, f, lineh = fit_lines(d,headline,x2-x1-2*margin,y2-y1-2*margin,max_lines=3,suggested=max(18,int(w*.054)))
-    yy = y1+(y2-y1-len(lines)*lineh)//2
-    for line in lines:
-        bb=d.textbbox((0,0),line,font=f)
-        xx=x1+(x2-x1-(bb[2]-bb[0]))//2
-        d.text((xx,yy),line,font=f,fill="white")
-        yy+=lineh
+    if GLYPHS.search(headline):
+        draw_emoji_title(pic, headline, (x1,y1,x2,y2), margin)
+    else:
+        lines, f, lineh = fit_lines(d,headline,x2-x1-2*margin,y2-y1-2*margin,max_lines=3,suggested=max(18,int(w*.054)))
+        yy = y1+(y2-y1-len(lines)*lineh)//2
+        for line in lines:
+            bb=d.textbbox((0,0),line,font=f)
+            xx=x1+(x2-x1-(bb[2]-bb[0]))//2
+            d.text((xx,yy),line,font=f,fill="white")
+            yy+=lineh
     # Thin frame for PiP app recording added by FFmpeg (transparent middle).
     px,py,pw,ph=phone
     d.rounded_rectangle((px-5,py-5,px+pw+5,py+ph+5),radius=max(6,w//60),outline=(240,244,247,250),width=max(2,w//160))

@@ -1,7 +1,7 @@
 import io
 import json
 from pathlib import Path
-import sys
+import os
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -17,7 +17,7 @@ import tiktok_title as titles
 
 
 class NativeEmoji(unittest.TestCase):
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires macOS AppKit')
+    @unittest.skipUnless(os.getenv('CHECK_APPLE_ART'), 'requires network')
     def test_real_apple_emoji(self):
         for glyph in ('🤫', '🫣', '🙏🏻', '😭', '‼️'):
             pixels = np.array(titles.emoji(glyph))
@@ -32,10 +32,10 @@ class Typography(unittest.TestCase):
         self.assertEqual([v for v, icon in titles._runs('İyi‼️ 🤫🙏🏻💋') if icon],
                          ['‼️', '🤫', '🙏🏻', '💋'])
 
-    @unittest.skipIf(sys.platform == 'darwin', 'non-Apple systems only')
     def test_cannot_silently_substitute_another_emoji_font(self):
-        with self.assertRaisesRegex(RuntimeError, 'macOS'):
-            titles.prepare('Eski yazı gitti 🤫')
+        with patch('tiktok_title.emoji', side_effect=RuntimeError('unavailable')):
+            with self.assertRaisesRegex(RuntimeError, 'unavailable'):
+                titles.prepare('Eski yazı gitti 🤫')
 
     def test_prepared_title_avoids_map(self):
         text = 'Türkçe başlık İĞÜŞÖÇ\nİkinci satır'

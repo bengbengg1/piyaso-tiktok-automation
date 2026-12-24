@@ -7,8 +7,8 @@ Tek videonun içinde harita önceden yerleştirilmiş olmalı. VSR eski yazıyı
 - Mevcut `state/manual-copy/` kütüphanesindeki cümleler tek kullanımlıktır. Kullanılabilir cümle kalmazsa iş bekler. Yeni girişler için GitHub Actions içinde manuel reklam kütüphanesini kullan. Her satıra `cümle || açıklama` yazılabilir.
 - Cümle video için ayrılır. Video ve açıklama kaydedilince kullanılmış olarak işaretlenir. Yeniden denemede gün değişse bile aynı video aynı cümleyi alır.
 - [TikTok Sans](https://github.com/tiktok/TikTokSans) Bold ile beyaz, ortalı ve siyah konturlu yazı kullanılır. Boyut, satır kırılımı ve kontur Piyaso ayarlarıdır. Yazı tipi ve [SIL OFL lisansı](fonts/OFL.txt) projeye dahildir.
-- GitHub Actions üzerindeki macOS işi, emojileri Apple Color Emoji ile çizip tamamlanmış şeffaf yazıyı özel R2 dizinine kaydeder. Apple font dosyası dağıtılmaz. Yazı hazır olmadan video işi başlamaz. Ubuntu işi bu yazıyı haritanın dışına yerleştirir.
-- iPhone ve macOS sürümleri arasında emoji şekilleri değişebilir. Gerçek macOS çizimini sınayan test, GitHub Actions içinde ayrı çalışır.
+- Başlıklar, önizlemedeki iamcal/emoji-data Apple 64 görselleriyle hazırlanır. Kaynak sürümü ve dosya özetleri apple_art.py içinde sabittir. Başlık metni dışarı gönderilmez. Desteklenmeyen emoji varsa işlem durur.
+- Ticari kullanım hakları için THIRD_PARTY.md dosyasına bakın.
 
 ## Kullanım
 
@@ -29,7 +29,7 @@ Tek dosya yeterlidir. Günlük üst sınır `config.json` içindeki `weekly_plan
 
 GitHub Actions için mevcut `R2_ENDPOINT`, `R2_ACCESS_KEY_ID` ve `R2_SECRET_ACCESS_KEY` sırlarını kullan. R2 klasörleri herkese açık olmamalıdır. Depoya özel dosya veya erişim anahtarı koyma.
 
-Emojili cümlelerin yerel çizimi için macOS ve Swift gerekir. Video işleme için Python 3.12, FFmpeg, projenin sabitlenmiş VSR kurulumu ve STTN-DET ağırlıkları gerekir. İş akışı bunları yalnızca sırada dosya varsa kurar. Yerelde VSR kurulumu olan ortamda `VSR_HOME` ve `VSR_PYTHON` değişkenlerini ayarla.
+Emoji seti ilk kullanımda GitHub üzerinden alınır. Video işleme için Python 3.12, FFmpeg, projenin sabitlenmiş VSR kurulumu ve STTN-DET ağırlıkları gerekir. İş akışı bunları yalnızca sırada dosya varsa kurar. Yerelde VSR kurulumu olan ortamda `VSR_HOME` ve `VSR_PYTHON` değişkenlerini ayarla.
 
 ```bash
 python -m pip install -r requirements.txt

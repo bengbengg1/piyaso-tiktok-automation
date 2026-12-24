@@ -1,10 +1,7 @@
 """Render the user's headline in TikTok Sans with a classic outlined style."""
 from functools import lru_cache
 from pathlib import Path
-from io import BytesIO
-import os
-import subprocess
-import sys
+from apple_art import emoji
 
 import cv2
 import numpy as np
@@ -22,20 +19,6 @@ def font(size):
     face = ImageFont.truetype(str(FONT), size)
     face.set_variation_by_name('Bold')
     return face
-
-
-@lru_cache(maxsize=64)
-def emoji(symbol):
-    if sys.platform != "darwin":
-        raise RuntimeError("Apple Color Emoji için macOS başlık adımı gerekli")
-    result = subprocess.run(["/usr/bin/swift", str(Path(__file__).with_name("apple_emoji.swift"))],
-                            input=symbol.encode(), stdout=subprocess.PIPE, check=True, timeout=90,
-                            env={k: v for k, v in os.environ.items() if not k.startswith('R2_')})
-    icon = Image.open(BytesIO(result.stdout)).convert("RGBA")
-    box = icon.getbbox()
-    if not box:
-        raise ValueError('Emoji görüntülenemedi')
-    return icon.crop(box)
 
 
 def _runs(text):

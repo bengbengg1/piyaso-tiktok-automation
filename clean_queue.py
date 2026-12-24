@@ -211,7 +211,7 @@ def process(s3, job):
     manual_copy.finalize_day(s3, doc['date'], doc)
     receipt = dict(source_key=job.key, library_id=item['library_id'], headline=item['headline'],
                    caption=caption, manual_copy=True, headline_font='TikTok Sans Bold',
-                   emoji_font='Apple Color Emoji' if tiktok_title.GLYPHS.search(item['headline']) else None,
+                   emoji_font='iamcal/emoji-data Apple 64' if tiktok_title.GLYPHS.search(item['headline']) else None,
                    text_detection_status=metadata['status'], map_protection=metadata['protection'],
                    human_quality_review_required=True, publish_allowed=False)
     if job.channel:
@@ -292,7 +292,7 @@ def main():
                 log.write(f'prepared={json.dumps(prepared)}\n')
         return
     # Match exactly the jobs selected before model installation, even if new
-    # files appeared in the meantime. Never fall back to Linux emoji fonts.
+    # files appeared in the meantime. Use the prepared title unchanged.
     selected = json.loads(os.environ['PREPARED_JOBS'])
     by_prefix = {job.prefix: job for job in jobs}
     for prefix in selected:

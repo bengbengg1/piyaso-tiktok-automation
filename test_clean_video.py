@@ -178,7 +178,7 @@ class Queue(unittest.TestCase):
         path = Path(__file__).parent/'.github/workflows/piyaso-ready-video.yml'
         workflow = path.read_text(encoding='utf-8')
         self.assertIn('python clean_queue.py', workflow)
-        self.assertIn('runs-on: macos-15', workflow)
+        self.assertIn('runs-on: ubuntu-latest', workflow)
         self.assertIn('python clean_queue.py --prepare', workflow)
         for word in ('app_recordings', 'render_day', 'publish.py', 'daily_copy'):
             self.assertNotIn(word, workflow)

@@ -27,3 +27,7 @@ MoviePy ve Remotion gerekmiyor. v9 ile VSR yapay zekâlı yazı silme eklendi. �
 [TikTok Sans](https://github.com/tiktok/TikTokSans) yazı tipinin değişken TTF dosyası [Google Fonts](https://github.com/google/fonts/tree/main/ofl/tiktoksans) deposundan değiştirilmeden alındı. Copyright 2024 TikTok Inc. [SIL Open Font License 1.1](fonts/OFL.txt). Git dosya kimliği `a5ec72a2a33c4694b0affba85325e51f115f7ba7`.
 
 Apple Color Emoji macOS sistemindeki AppKit aracılığıyla kullanılır. Apple fontu bu projeye dahil edilmez.
+
+## Apple emoji artwork
+
+The daily title renderer reads the [iamcal/emoji-data Apple 64 sheet and index](https://github.com/iamcal/emoji-data/tree/e77759c296ed37beb0dbd63908b43d8619509c6d) at runtime. Apple retains rights to its artwork. The data project's license does not grant commercial rights to that artwork.

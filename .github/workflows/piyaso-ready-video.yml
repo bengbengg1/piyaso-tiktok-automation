@@ -56,7 +56,7 @@ jobs:
 
   titles:
     if: ${{ github.event_name != 'push' && !inputs.diagnose_only }}
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
       prepared: ${{ steps.queue.outputs.prepared }}
@@ -71,7 +71,7 @@ jobs:
         run: |
           python -m pip install -r requirements.txt
           python -c "import storage_client; print(storage_client.bucket_name('assets'))"
-      - name: Kütüphaneden TikTok Sans ve Apple Color Emoji ile başlık hazırla
+      - name: Kütüphaneden TikTok Sans ve Apple emoji görselleri ile başlık hazırla
         id: queue
         env:
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
