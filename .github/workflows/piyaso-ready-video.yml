@@ -1,6 +1,9 @@
 name: Piyaso - Eski yazıyı temizle ve kütüphaneden cümle ekle
 
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/piyaso-ready-video.yml']
   workflow_dispatch:
     inputs:
       source_key:
@@ -54,7 +57,7 @@ jobs:
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          CHECK_ONLY: ${{ inputs.diagnose_only || false }}
+          CHECK_ONLY: ${{ github.event_name == 'push' || inputs.diagnose_only || false }}
         run: |
           if [[ "$CHECK_ONLY" == "true" ]]; then
             python clean_queue.py --check

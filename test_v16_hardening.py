@@ -33,12 +33,12 @@ class FixedTextTests(unittest.TestCase):
 
 class DeploymentGuards(unittest.TestCase):
     def test_public_repo_workflow_never_uses_persistent_runner(self):
-        workflow=(ROOT/'.github/workflows/piyaso-daily-studio.yml').read_text('utf-8')
+        workflow=(ROOT/'.github/workflows/piyaso-ready-video.yml').read_text('utf-8')
         self.assertIn('runs-on: ubuntu-latest',workflow)
         self.assertNotIn('runs-on: self-hosted',workflow)
         self.assertNotIn('vars.VIDEO_RUNNER',workflow)
     def test_workflow_uses_one_bucket_only(self):
-        workflow=(ROOT/'.github/workflows/piyaso-daily-studio.yml').read_text('utf-8')
+        workflow=(ROOT/'.github/workflows/piyaso-ready-video.yml').read_text('utf-8')
         self.assertNotIn('$R2_PUBLIC_BUCKET',workflow)
         self.assertNotIn('$R2_STATE_BUCKET',workflow)
         self.assertIn('R2_ASSETS_BUCKET: piyaso-tiktok-assets',workflow)

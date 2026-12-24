@@ -175,7 +175,7 @@ class Queue(unittest.TestCase):
         self.assertEqual(queue.pending(self.s3, self.key), [self.job])
 
     def test_manual_title_workflow_never_adds_a_map_or_publishes(self):
-        path = Path(__file__).parent/'.github/workflows/piyaso-daily-studio.yml'
+        path = Path(__file__).parent/'.github/workflows/piyaso-ready-video.yml'
         workflow = path.read_text(encoding='utf-8')
         self.assertIn('python clean_queue.py', workflow)
         self.assertIn('runs-on: macos-15', workflow)
