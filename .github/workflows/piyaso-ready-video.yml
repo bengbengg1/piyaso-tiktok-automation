@@ -26,7 +26,7 @@ permissions:
 
 concurrency:
   group: ${{ (github.event_name == 'push' || inputs.diagnose_only) && 'piyaso-read-only-inventory' || 'piyaso-daily-private-studio' }}
-  cancel-in-progress: ${{ github.event_name == 'push' && github.event.before == 'e9e924d4e3d715c26b5a4fcfaeb698a56567d2b5' }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.event.before == '422e50419a8a8eaa2b7a4311d226c092352555a5' }}
 
 env:
   R2_ASSETS_BUCKET: piyaso-tiktok-assets
@@ -36,8 +36,8 @@ env:
 
 jobs:
   apple-preview:
-    if: github.event_name == 'push' && github.event.before == 'e9e924d4e3d715c26b5a4fcfaeb698a56567d2b5'
-    runs-on: macos-latest
+    if: github.event_name == 'push' && github.event.before == '422e50419a8a8eaa2b7a4311d226c092352555a5'
+    runs-on: macos-15-intel
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -48,7 +48,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
       - name: Prepare one encrypted preview record
-        if: github.event_name == 'push' && github.event.before == 'e9e924d4e3d715c26b5a4fcfaeb698a56567d2b5'
+        if: github.event_name == 'push' && github.event.before == '422e50419a8a8eaa2b7a4311d226c092352555a5'
         env:
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -90,7 +90,7 @@ jobs:
           sys.stdout.buffer.write(tiktok_title.prepare(row['headline']))
           PYTHON
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && github.event.before == 'e9e924d4e3d715c26b5a4fcfaeb698a56567d2b5'
+        if: github.event_name == 'push' && github.event.before == '422e50419a8a8eaa2b7a4311d226c092352555a5'
         with:
           name: preview-apple
           path: apple.cms
