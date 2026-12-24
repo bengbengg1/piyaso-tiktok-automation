@@ -10,7 +10,7 @@ class Captions(unittest.TestCase):
     def test_daily_cycle(self):
         cfg = json.loads(Path('config.json').read_text())
         history = {c: [] for c in cfg['draft_channels']}
-        for i in range(28):
+        for i in range(27):
             day = date(2027,1,1) + timedelta(days=i)
             today = set()
             for channel in history:
@@ -26,6 +26,6 @@ class Captions(unittest.TestCase):
                     history[channel].append(text)
             self.assertEqual(len(today),12)
         for rows in history.values():
-            self.assertEqual(rows[:28], rows[28:])
-            self.assertEqual(len(set(rows[:28])),28)
+            self.assertEqual(rows[:27], rows[27:])
+            self.assertEqual(len(set(rows[:27])),27)
             self.assertEqual(set(rows),set(CAPTIONS))

@@ -29,7 +29,6 @@ CAPTIONS = (
     'Önce Piyasoo’ya bir bakalım, sonra eve döneriz söz',
     'Piyasoo’yu açtım. Bizimkiler çoktan ikinci turda',
     'Piyasoo’da bu akşam hangi semt önde?',
-    'Bizim plan kısa. Bir kahve, bir tur, biraz Piyasoo',
 )
 
 
