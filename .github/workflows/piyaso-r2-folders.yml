@@ -21,4 +21,31 @@ jobs:
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_ASSETS_BUCKET: piyaso-tiktok-assets
-        run: python r2_folders.py
+        run: |
+          python - <<'PY'
+          import os, storage_client, datetime, json
+          if os.environ['GITHUB_EVENT_NAME'] != 'push' or os.environ['GITHUB_RUN_ATTEMPT'] != '1':
+              raise SystemExit(1)
+          if json.load(open(os.environ['GITHUB_EVENT_PATH']))['before'] != '5b058dc7ead510a586fa0db4f5e2d65ff300985b':
+              raise SystemExit(1)
+          s = storage_client.client()
+          b = 'piyaso-tiktok-assets'
+          def inventory():
+              pages = s.get_paginator('list_objects_v2').paginate(Bucket=b,Prefix='backgrounds/')
+              return {r['Key']:r for p in pages for r in p.get('Contents',[])}
+          before = inventory()
+          targets = {k:r for k,r in before.items() if k.count('/')==1 and r['Size']>0}
+          print('Old files',len(targets))
+          cutoff = datetime.datetime.fromisoformat('2026-12-24T15:03:34+00:00')
+          if len(targets)!=14 or any(r['LastModified']>cutoff or not r['ETag'] for r in targets.values()):
+              raise SystemExit(2)
+          for k,r in targets.items():
+              if s.head_object(Bucket=b,Key=k)['ETag']!=r['ETag']:
+                  raise SystemExit(3)
+          for k in targets:
+              s.delete_object(Bucket=b,Key=k)
+          after = inventory()
+          print('Remaining',len(targets.keys() & after.keys()),'Preserved folders',sum(k.startswith('backgrounds/rotation/') and k.endswith('/') for k in after))
+          if targets.keys() & after.keys() or before.keys()-after.keys()!=targets.keys():
+              raise SystemExit(4)
+          PY
