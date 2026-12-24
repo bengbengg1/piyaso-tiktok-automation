@@ -30,100 +30,10 @@ jobs:
         run: |
           python - <<'PY'
           import storage_client
-          from collections import Counter
           s3 = storage_client.client()
           bucket = storage_client.bucket_name('assets')
-          counts = Counter()
-          marker = False
-          for page in s3.get_paginator('list_objects_v2').paginate(Bucket=bucket):
-              for obj in page.get('Contents', []):
-                  key = obj['Key']
-                  marker |= key == 'music/'
-                  if obj['Size'] and key.lower().endswith(('.mp3','.aac','.wav','.ogg','.opus','.m4a','.flac','.wma','.aiff','.alac','.aif','.weba')):
-                      counts['music' if key.startswith('music/') else 'outside'] += 1
-          if not marker:
-              s3.put_object(Bucket=bucket, Key='music/', Body=b'', IfNoneMatch='*',
-                            ContentType='application/x-directory')
-          s3.head_object(Bucket=bucket, Key='music/')
-          print('Private music folder verified, tracks:', counts['music'], 'audio elsewhere:', counts['outside'])
-          PY
-
-  private-sound-import:
-    if: github.event_name == 'push' && github.event.before == 'eea8cc0c7e9856104f367de73171dd709e9799c7' && github.run_attempt == '1'
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python -m pip install boto3
-      - name: Authorize only seven new MP3 uploads for ten minutes
-        env: &r2
-          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-        run: |
-          set -euo pipefail
-          cat > review.pem <<'CERT'
-          -----BEGIN CERTIFICATE-----
-          MIIEAzCCAmugAwIBAgIUT9ZByEPS6sa33U7WyorePATiC/owDQYJKoZIhvcNAQEL
-          BQAwETEPMA0GA1UEAwwGSW1wb3J0MB4XDTI2MTIyNDIyNDExMFoXDTI2MTIyNTIy
-          NDExMFowETEPMA0GA1UEAwwGSW1wb3J0MIIBojANBgkqhkiG9w0BAQEFAAOCAY8A
-          MIIBigKCAYEAx/IBmIuVNeQIlcCIpRkQY1c0qqrnu4YModVxF3fpuHcV2tqmZ9Yv
-          XIfIkQXn0Z4C5vr48XZx3PlvWqR2b6PLbB2UjbsbKlNGvhigeNQAVwR3YmgbMBpi
-          iWfwgoZQNKYFKOl2zb0OW/zB1zIT5aFq+wmBeE1CT3EtHqApjR+WHNhiaDXazN3x
-          7R8zoL7IwTGFEogW4xFdkXzg3qrT/rSg+DpQy0MyECSmmCXDCENlA7ZThC34IRZq
-          a42skBu/py7R9zMtAj9zeWuKba4RCcuiLlgbHBNJ1lggybdGzSSsE50NsUaH8Ks4
-          WrM+LSxcVGJjlDePmYf+k2xHlnewaUei6SQg1Illuryp+89Z6tcApEYQUGo/eljC
-          ZN/Q0DE4adapd3p5nmGUh7DamwmF8CFkU3L3XO0oQHxpumpDSXXg47dnujE6eEq1
-          yQimUBD5fPycAiVfUyyW0nu4HXuvfmw2XikbivOWG04NMJkZJGwTc5Pgzt+BqYER
-          4/Inb0QdsrjPAgMBAAGjUzBRMB0GA1UdDgQWBBRzJ5KqEYDJ5xRQ+gsrDpvJzNYo
-          bDAfBgNVHSMEGDAWgBRzJ5KqEYDJ5xRQ+gsrDpvJzNYobDAPBgNVHRMBAf8EBTAD
-          AQH/MA0GCSqGSIb3DQEBCwUAA4IBgQCY1MrWvt5u37s5ZUQB3DmjLo2e3aLa4S4q
-          BDJx+OF8Poa+5wmiaI2J6nkZwM5crIzC6AIYzvG9bwLY05MyQefj1fKEzgB6Ylly
-          eAxv1gPnVkRxcRyaD0DUN2qf8Ncuqy7w/5e1Q0NXEvJSwGHIWf4FWUf4+pxnsgOn
-          +PRXSW1vULp0NtKXoa/zbcDa/1DJ75NDmCQTQ+KnQ4lmOMs/aJ0mL4z3BFEPc0p9
-          kRzCe3YbXztbjBX5dyqTZxybZZsZ2p9B9gad3hLfnjrqeIiNXZSKGjOBgW9kdQyD
-          SRYKU7vai92RXvgsn9BiGVwgb/MOC5790G2Z7V39nntvNoGKgB6uEc4JslxWCcl3
-          uOnabMVRDZDdICsSGJ701+YZsrC4rhWemxr34t2TWSDH7OBlgroh7Tb99peGil/J
-          f+Ida67HSKiJXV/274J8I5llSEBHva07t7V2Funo06GNzSNf3KN1+lgja3vVn7jL
-          ohJ6cppbrc9z3TIkeQJldG5nh1ZhxVE=
-          -----END CERTIFICATE-----
-          CERT
-          echo '[["music/0c08c2b0cef95578a0a1a91c2101997e.mp3", "y8ccVNCYFnjWFaBe6r5P8Q==", "510646e572d7229b85d34b91f03fa3da6fabbfdf14914e249ff77f026b69cd97"], ["music/289b87b21124055e4d1ef8eb636174c3.mp3", "/+IEQEtG9upm+xlzWjUDww==", "4824d9ac99a3196a98b663d2511f18dde6afae3a1c0041dbfe5321b4699bac33"], ["music/3f0719563d35858a053fc002edc5e14b.mp3", "O9obTfe3WFJBhLDdjYSEow==", "b034fdbac4d8a6d3ae635c847f41a81c4e903091bc930fac1648c5777678fdd3"], ["music/9cc9bce14706c0edcec5ef318bc04e83.mp3", "j39oPrV2Dt1CjdrshH/nTw==", "ecba6cbb0eb71bcafbd4eee8d42630c47a12cc273c967d3f3e61c0e66a055a8a"], ["music/4eb310b35b7b36e149bbacedf01c7708.mp3", "mxE3/JzZH5IE805VQNgk2w==", "3424a4b3137c065773a30e9b443b1f0b232cb3fe69471b2f6407db78701636dc"], ["music/8219f2018c072a467ef64c10fc923331.mp3", "wkiUxBEB6oK7IaQgvejkWw==", "48b701dbd1f93e2de7ffb274805e43d1030cbb202b177ae541ddf33040eb5f6e"], ["music/465c3844e12c33b1e9444289299c1060.mp3", "fDAiVwdH+ozU8VG7x+76/g==", "f089e46e8c00b4bd26af4b3688f606d8d02128fb7333ca22795b768b7fc9f7fd"]]' > batch.json
-          python - <<'PY' | openssl cms -encrypt -binary -aes-256-gcm -outform DER -out upload.cms review.pem
-          import json, storage_client as r
-          s=r.client()
-          for key, md5, digest in json.load(open('batch.json')):
-              print(s.generate_presigned_url('put_object',Params=dict(Bucket=r.BUCKET,Key=key,ContentType='audio/mpeg',ContentMD5=md5,IfNoneMatch='*'),ExpiresIn=600))
-          PY
-      - uses: actions/upload-artifact@v4
-        with:
-          name: music-once
-          path: upload.cms
-          retention-days: 1
-      - name: Verify seven new private objects by SHA256
-        env: *r2
-        run: |
-          python - <<'PY'
-          import time, json, hashlib, storage_client as r
-          from botocore.exceptions import ClientError
-          s=r.client()
-          pending=json.load(open('batch.json'))
-          for _ in range(100):
-              for row in pending[:]:
-                  try:
-                      obj=s.get_object(Bucket=r.BUCKET,Key=row[0])
-                  except ClientError as e:
-                      if e.response['ResponseMetadata']['HTTPStatusCode'] == 404: continue
-                      raise
-                  assert obj['ContentType']=='audio/mpeg' and hashlib.sha256(obj['Body'].read()).hexdigest()==row[2]
-                  pending.remove(row)
-              if not pending: break
-              time.sleep(5)
-          assert not pending
-          print('Verified 7 private MP3 uploads')
+          pages = s3.get_paginator('list_objects_v2').paginate(Bucket=bucket, Prefix='music/')
+          tracks = sum(1 for page in pages for obj in page.get('Contents', [])
+                       if obj['Size'] and obj['Key'].count('/') == 1 and obj['Key'].lower().endswith('.mp3'))
+          print('Private music folder MP3 count', tracks)
           PY
