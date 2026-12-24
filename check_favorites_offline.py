@@ -53,13 +53,14 @@ def main():
         video = Path(tmp)/'fixture.mp4'
         video.write_bytes(b'not a real video')
         caption = 'Önizleme #deneme'
-        assert studio_preview.studio(Fixture(page), video, caption) == 'Deneme A'
-        assert page.title() == 'A saved'
+        studio_preview.studio(Fixture(page), video, caption)
+        assert page.locator('#favourite').is_hidden()
+        assert page.title() == ''
         assert page.locator('[data-contents]').inner_text() == caption
         page.get_by_text('Post', exact=True).click()
-        assert page.title() == 'A saved'
+        assert page.title() == ''
         assert not blocked
-        print('Offline fixture: selected first of two favorites, caption matched, Post blocked, zero external requests.')
+        print('Offline fixture: music panel untouched, caption matched, Post blocked, zero external requests.')
         browser.close()
 
 

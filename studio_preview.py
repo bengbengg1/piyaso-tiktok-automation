@@ -36,18 +36,6 @@ def studio(page,video,caption):
     uploader._add_description_and_hashtags(page,Controls,str(video),caption,None,False,True)
     if page.locator('div[data-contents="true"]').inner_text().split() != caption.split():
         raise ValueError('Açıklama eşleşmedi.')
-    page.wait_for_selector('button:has-text("Sounds")',timeout=90000)
-    page.locator('button:has-text("Sounds")').last.click()
-    page.locator('button:has-text("Favorites"), button#favourite, div#favourite button').first.click()
-    cards=page.locator('div[class*="MusicPanelMusicItem__content"]')
-    cards.first.wait_for(timeout=20000)
-    names=cards.first.locator('div[class*="MusicPanelMusicItem__infoBasicTitle"]').inner_text().strip()
-    if not names or not uploader.select_sound_from_favorites(page,names,Controls,False,True):
-        raise ValueError('Favori seçilemedi.')
-    page.get_by_role('button',name='Save',exact=True).click()
-    cards.first.wait_for(state='hidden',timeout=20000)
-    return names
-
 
 
 def main():
@@ -66,10 +54,10 @@ def main():
             page=ctx.pages[0] if ctx.pages else ctx.new_page()
             print('TikTok Studio açılıyor. Paylaşım yapılmayacak.')
             try:
-                sound=studio(page,video,caption)
-                print('Seçilen favori:',sound)
+                studio(page,video,caption)
+                print('Önizleme hazır. Müzik eklenmedi.')
             except Exception as exc:
-                print('Müzikli önizleme tamamlanamadı.',type(exc).__name__)
+                print('Önizleme tamamlanamadı.',type(exc).__name__)
                 print('Tarayıcıyı kontrol edin. Sessiz önizleme video.mp4 dosyasında.')
             input('Paylaş düğmesine basmayın. Kapatmak için buraya dönüp Enter tuşuna basın.')
         finally:

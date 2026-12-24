@@ -24,15 +24,12 @@ class Controls:
         element.page.keyboard.insert_text(text)
 
 
-def prepare(page, video, caption, sound):
-    if not sound.strip() or not caption.strip():
-        raise ValueError('Favori ses ve açıklama gerekli')
+def prepare(page, video, caption):
+    if not caption.strip():
+        raise ValueError('Açıklama gerekli')
     uploader._set_video_input(page, str(video))
     uploader._add_description_and_hashtags(page, Controls, str(video), caption, None, False, True)
     uploader._wait_for_upload_ready(page)
-    failed = uploader._add_sound_from_upload_page(page, sound, 'mix', Controls, False, True, 'favorites')
-    if failed:
-        raise RuntimeError('Ses paneli açılamadı')
     text = page.locator('div[data-contents="true"]').inner_text()
     if text.split() != caption.split():
         raise RuntimeError('Açıklama doğrulanamadı')
@@ -99,9 +96,10 @@ def main():
             input('Hesabı doğruladıktan sonra Enter tuşuna basın. ')
             context.close()
         return
-    sounds = [s.strip() for s in args.favorite if s.strip()]
-    if not args.draft or not sounds:
-        p.error('Taslak ve en az bir izinli --favorite gerekli')
+    if not args.draft:
+        p.error('Taslak gerekli')
+    if args.favorite:
+        print('Otomatik müzik kapalı. Favoriler kullanılmayacak.')
     with TemporaryDirectory() as folder:
         video, caption, meta = read_draft(args.draft,folder)
         if args.publish and (os.getenv('PUBLISH_ENABLED') != 'true' or
@@ -111,8 +109,8 @@ def main():
                              meta.get('approved_account') != account):
             p.error('Yayın kapalı veya bu hesap için onay eksik')
         db = sqlite3.connect(root/'jobs.sqlite')
-        sound = reserve(db,account,args.draft,sounds)
-        print(account, args.draft, sound)
+        reserve(db,account,args.draft,[''])
+        print(account, args.draft)
         if not args.publish:
             return
         from playwright.sync_api import sync_playwright
@@ -124,7 +122,7 @@ def main():
             page.goto('https://www.tiktok.com/@me',wait_until='domcontentloaded')
             page.wait_for_url(re.compile(r'^https://www\.tiktok\.com/@'+re.escape(account)+r'/?(?:[?#].*)?$'),timeout=15000)
             page.goto(uploader.UPLOAD_URL, wait_until='domcontentloaded')
-            prepare(page,video,caption,sound)
+            prepare(page,video,caption)
             key = (account,args.draft)
             with db:
                 if db.execute("UPDATE jobs SET status='pending' WHERE account=? AND draft=? AND status='planned'",key).rowcount != 1:

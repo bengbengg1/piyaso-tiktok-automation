@@ -13,7 +13,7 @@ with sync_playwright() as p, TemporaryDirectory() as tmp:
  <button onclick="document.title+=' saved'">Save</button>""")
  video=Path(tmp)/'video.mp4'
  video.write_bytes(b'fixture')
- prepare(page,video,'Örnek metin #Piyaso','Example')
- assert page.title()=='selected saved',page.title()
- print(page.title())
+ prepare(page,video,'Örnek metin #Piyaso')
+ assert page.title()=='',page.title()
+ print('No music selected')
  b.close()
