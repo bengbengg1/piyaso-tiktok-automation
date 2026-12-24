@@ -1,6 +1,9 @@
 name: Piyasoo - Buffer kanalini dogrula (yayin yok)
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/piyaso-buffer-channel-check.yml']
 permissions:
   contents: read
 jobs:
@@ -39,6 +42,9 @@ jobs:
           channel = next((c for c in rows if c.get('id') == target), None)
           if not channel or str(channel.get('service', '')).lower() != 'tiktok':
               raise SystemExit('FAIL: Beklenen Piyasoo TikTok kanali bu anahtarla bulunamadi.')
+          if str(channel.get('name') or '').strip().lstrip('@').lower() != 'piyasoo.app':
+              raise SystemExit('FAIL: TikTok handle mismatch.')
+          print('Verified @piyasoo.app TikTok. Queue paused:', channel.get('isQueuePaused'))
           summary = chr(10).join([
               'PASS: Piyasoo hedefi yeni TikTok kanalina eslesti.',
               'Beklenen kanal ID: ' + expected,
