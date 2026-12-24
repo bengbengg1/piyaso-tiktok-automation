@@ -1,0 +1,37 @@
+#cloud-config
+# Ubuntu 24.04 ARM64. Offline browser rehearsal only.
+package_update: true
+packages:
+  - git
+  - python3-venv
+  - ca-certificates
+write_files:
+  - path: /usr/local/sbin/piyaso-preview-setup
+    permissions: '0755'
+    content: |
+      #!/bin/bash
+      set -euo pipefail
+      umask 022
+      export PUBLISH_ENABLED=false
+      id piyaso >/dev/null 2>&1 || useradd --system --create-home --shell /usr/sbin/nologin piyaso
+      home=$(getent passwd piyaso | cut -d: -f6)
+      cd "$home"
+      as_app() { runuser -u piyaso -- env HOME="$home" PUBLISH_ENABLED=false "$@"; }
+      revision=a0b979e65e908fe819469d358204ad440864f2a2
+      if ! test -d app/.git; then
+        as_app git init -q app
+      fi
+      as_app git -C app fetch --depth=1 https://github.com/bengbengg1/piyaso-tiktok-automation.git "$revision"
+      as_app git -C app checkout --detach "$revision"
+      test "$(as_app git -C app rev-parse HEAD)" = "$revision"
+      python3 -m venv /opt/piyaso-venv
+      py=/opt/piyaso-venv/bin/python
+      "$py" -m pip install --only-binary=:all: playwright==1.62.0
+      DEBIAN_FRONTEND=noninteractive "$py" -m playwright install-deps chromium
+      as_app "$py" -m playwright install chromium
+      cd app
+      as_app "$py" -m unittest test_preview_one test_tiktok_delivery
+      as_app "$py" check_favorites_offline.py
+      echo "Piyaso offline preview passed: $revision"
+runcmd:
+  - [/usr/local/sbin/piyaso-preview-setup]
