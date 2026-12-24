@@ -114,3 +114,5 @@ Yeni kurallar için `MEDYA_AYIRMA.md` ve `RELEASE_STATUS_v14.md` dosyalarına ba
 Daily R2 sync downloads only today's selected 2–3 authorized main clips; it never downloads the entire video archive.
 
 </details>
+
+[TikTokAutoUploader ile isteğe bağlı favori ses entegrasyonu](TIKTOK_DELIVERY.md)
