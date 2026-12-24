@@ -24,6 +24,13 @@
     "tiktok-istanbul", "tiktok-ankara", "tiktok-izmir", "tiktok-antalya",
     "instagram-piyasoo", "instagram-influencer"
   ],
+  "weekday_times": {
+    "instagram-influencer": {
+      "tuesday": ["15:30", "20:30"],
+      "thursday": ["15:30", "20:30"],
+      "saturday": ["16:00", "21:00"]
+    }
+  },
   "channel_times": {"instagram-piyasoo": ["12:30", "18:30", "21:30"]},
   "posting_times": {
     "2": ["12:30", "18:30"]

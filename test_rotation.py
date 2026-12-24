@@ -62,3 +62,12 @@ class Rotation(unittest.TestCase):
         for j in jobs:
             self.assertTrue(j.key.startswith(q.ROTATION+j.channel+'/'))
         self.assertEqual(len({j.prefix for j in jobs}),5)
+
+    def test_influencer_week(self):
+        self.day = date(2026, 10, 26)
+        for day in range(7):
+            jobs = self.plan(day)
+            self.assertEqual(len(jobs), 13)
+            clocks = [j.scheduled_at[11:16] for j in jobs if j.channel == 'instagram-influencer']
+            expected = ['15:30','20:30'] if day in (1,3) else ['16:00','21:00'] if day == 5 else ['12:30','18:30']
+            self.assertEqual(clocks, expected)

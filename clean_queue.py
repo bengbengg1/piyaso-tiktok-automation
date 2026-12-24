@@ -106,7 +106,7 @@ def rotation_jobs(s3, config, day, save=False):
         storage_client.valid_path(key)
         pools[channel].append(row)
     existing = {row['Key'] for row in _list(s3, DRAFTS)}
-    schedules = {c: channel_times(c, config) for c in channels}
+    schedules = {c: channel_times(c, config, day) for c in channels}
     jobs = []
     for clock in sorted({t for times in schedules.values() for t in times}):
         for channel, pool in pools.items():

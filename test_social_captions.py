@@ -14,7 +14,7 @@ class Captions(unittest.TestCase):
             day = date(2027,1,1) + timedelta(days=i)
             today = set()
             for channel in history:
-                for clock in channel_times(channel, cfg):
+                for clock in channel_times(channel, cfg, day):
                     at = f'{day}T{clock}:00+03:00'
                     text = scheduled_caption(channel, at, cfg)
                     self.assertEqual(text, scheduled_caption(channel, at, cfg))

@@ -32,13 +32,17 @@ CAPTIONS = (
 )
 
 
-def channel_times(channel, config):
+def channel_times(channel, config, day):
+    weekday = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")[day.weekday()]
+    overrides = config.get("weekday_times", {}).get(channel, {})
+    if weekday in overrides:
+        return overrides[weekday]
     return config.get('channel_times', {}).get(channel, config['posting_times']['2'])
 
 
 def scheduled_caption(channel, scheduled_at, config):
     when = datetime.fromisoformat(scheduled_at)
-    times = channel_times(channel, config)
+    times = channel_times(channel, config, when.date())
     slot = times.index(when.strftime('%H:%M'))
     offset = config['draft_channels'].index(channel) * 4
     index = (when.toordinal() * len(times) + slot + offset) % len(CAPTIONS)
