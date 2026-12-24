@@ -29,11 +29,21 @@ def resolve(rows, saved=None):
     return result
 
 
+def instagram_channels():
+    query = buffer_setup.query_buffer
+    orgs = query("query { account { organizations { id } } }")['account']['organizations']
+    rows = []
+    for org in orgs:
+        data = query('query { channels(input: {organizationId: "' + org['id'] + '"}) { id name service type isQueuePaused } }')
+        rows.extend(dict(r, org_id=org['id']) for r in data['channels'] if r['service'].lower() == 'instagram')
+    return rows
+
+
 if __name__ == '__main__':
     if not os.getenv('BUFFER_API_KEY'):
         raise SystemExit('Instagram key missing')
     try:
-        rows = buffer_setup.list_channels()
+        rows = instagram_channels()
     except Exception as err:
         raise SystemExit('Buffer read failed: '+type(err).__name__) from None
     store = storage_client.client()
@@ -45,5 +55,9 @@ if __name__ == '__main__':
         raise SystemExit('Instagram mapping conflict')
     for role, channel in resolved.items():
         row = next(r for r in rows if r.get('id') == channel)
-        print(role, 'verified, queue paused:', row.get('isQueuePaused'))
+        prefix = 'backgrounds/rotation/'+role+'/'
+        pages = store.get_paginator('list_objects_v2').paginate(Bucket=manual_copy.BUCKET, Prefix=prefix)
+        files = sum(1 for page in pages for obj in page.get('Contents', [])
+                    if obj['Size'] and obj['Key'].lower().endswith(('.mp4','.mov')))
+        print(role, 'type', row['type'], 'paused', row['isQueuePaused'], 'videos', files)
     print('Both Instagram roles verified. No posts.')
