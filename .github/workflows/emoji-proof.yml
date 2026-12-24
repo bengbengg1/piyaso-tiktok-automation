@@ -1,0 +1,26 @@
+name: Apple emoji preview check
+on:
+  push:
+    paths: ['.github/workflows/emoji-proof.yml']
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: macos-26
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          swiftc apple_emoji.swift -o "$RUNNER_TEMP/draw"
+          printf '😭' | "$RUNNER_TEMP/draw" > cry.png
+          printf '🫣' | "$RUNNER_TEMP/draw" > peek.png
+          sips -g pixelWidth -g pixelHeight cry.png peek.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emoji-proof
+          path: |
+            cry.png
+            peek.png
+          retention-days: 1
