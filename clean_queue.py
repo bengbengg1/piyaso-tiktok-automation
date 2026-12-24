@@ -166,6 +166,14 @@ def prepare_title(s3, job):
             raise RuntimeError('Başlık ile cümle kaydı farklı')
 
 
+def automatic_instagram(job):
+    return (job.channel in ('instagram-piyasoo', 'instagram-influencer')
+            and str(Path(job.key).parent) == ROTATION + job.channel
+            and os.getenv('GITHUB_EVENT_NAME') == 'schedule'
+            and os.getenv('GITHUB_REF') == 'refs/heads/main'
+            and os.getenv('INSTAGRAM_AUTO') == 'true')
+
+
 def _render(s3, job, item):
     # Never use user-controlled filenames on disk or as destination keys.
     with tempfile.TemporaryDirectory() as tmp:
@@ -189,6 +197,8 @@ def _render(s3, job, item):
                     'protected-xyxy': json.dumps(report['protected_xyxy']),
                     'title-xyxy': json.dumps(report['title_xyxy']),
                     'review-required': 'true', 'publish-allowed': 'false'}
+        if automatic_instagram(job):
+            metadata.update({'review-required': 'false', 'publish-allowed': 'true'})
         with result.open('rb') as stream:
             s3.put_object(Bucket=BUCKET, Key=job.output, Body=stream,
                           ContentType=TYPES[ext], IfNoneMatch='*', Metadata=metadata)
@@ -227,6 +237,9 @@ def process(s3, job):
                    emoji_font='iamcal/emoji-data Apple 64' if tiktok_title.GLYPHS.search(item['headline']) else None,
                    text_detection_status=metadata['status'], map_protection=metadata['protection'],
                    human_quality_review_required=True, publish_allowed=False)
+    if automatic_instagram(job) and metadata.get('publish-allowed') == 'true':
+        receipt.update(delivery='instagram-automatic', publish_allowed=True,
+                       human_quality_review_required=False)
     if job.channel:
         receipt.update(channel=job.channel, scheduled_at=job.scheduled_at)
     key = job.prefix+'metadata.json'

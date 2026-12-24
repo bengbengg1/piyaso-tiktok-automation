@@ -114,8 +114,32 @@ jobs:
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          INSTAGRAM_AUTO: ${{ github.event_name == 'schedule' }}
           PREPARED_JOBS: ${{ needs.titles.outputs.prepared }}
           PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK: 'True'
           OMP_NUM_THREADS: '2'
           OPENBLAS_NUM_THREADS: '1'
         run: python clean_queue.py
+
+  instagram:
+    needs: [titles, clean]
+    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.titles.result == 'success' && needs.clean.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Schedule verified Instagram Reels only
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_INSTAGRAM_API_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          PREPARED_JOBS: ${{ needs.titles.outputs.prepared }}
+          INSTAGRAM_AUTO: 'true'
+        run: python instagram_delivery.py
