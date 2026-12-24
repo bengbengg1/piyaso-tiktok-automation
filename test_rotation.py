@@ -45,3 +45,8 @@ class Rotation(unittest.TestCase):
             with self.assertRaises(q.manual_copy.StockEmpty):
                 q.prepare_title(None,a)
             render.assert_not_called()
+
+    def test_brand_tiktok_uses_general_library(self):
+        self.assertIn('tiktok-piyasoo-app',self.config['draft_channels'])
+        self.assertNotIn('instagram-piyasoo-app',self.config['draft_channels'])
+        self.assertEqual(q.city_for(q.Job('clip',1,'etag',None,'tiktok-piyasoo-app')), '')

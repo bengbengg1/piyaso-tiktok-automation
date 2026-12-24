@@ -21,7 +21,7 @@
   },
   "draft_channels": [
     "tiktok-istanbul", "tiktok-ankara", "tiktok-izmir", "tiktok-antalya",
-    "instagram-piyasoo", "instagram-piyasoo-app"
+    "instagram-piyasoo", "tiktok-piyasoo-app"
   ],
   "posting_times": {
     "2": ["12:30", "18:30"]
