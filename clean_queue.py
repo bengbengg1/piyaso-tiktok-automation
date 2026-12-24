@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 from botocore.exceptions import ClientError
 
 import manual_copy
+from social_captions import scheduled_caption
 import storage_client
 import tiktok_title
 from clean_video import clean_video, parse_box, TYPES
@@ -205,7 +206,8 @@ def process(s3, job):
     if metadata.get('library-id') != item['library_id']:
         raise RuntimeError('Kayıtlı videonun cümlesi farklı')
     config = json.loads(Path(__file__).with_name('config.json').read_text(encoding='utf-8'))
-    caption = (item['caption'] + ' ' + config['hashtags']).strip()
+    text = scheduled_caption(job.channel, job.scheduled_at, config) if job.channel else item['caption']
+    caption = (text + ' ' + config['hashtags']).strip()
     body = (caption + '\n').encode()
     key = job.prefix+'caption.txt'
     try:
