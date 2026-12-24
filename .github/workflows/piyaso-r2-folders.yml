@@ -22,3 +22,28 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_ASSETS_BUCKET: piyaso-tiktok-assets
         run: python r2_folders.py
+      - name: Verify private music folder and count audio without logging names
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          python - <<'PY'
+          import storage_client
+          from collections import Counter
+          s3 = storage_client.client()
+          bucket = storage_client.bucket_name('assets')
+          counts = Counter()
+          marker = False
+          for page in s3.get_paginator('list_objects_v2').paginate(Bucket=bucket):
+              for obj in page.get('Contents', []):
+                  key = obj['Key']
+                  marker |= key == 'music/'
+                  if obj['Size'] and key.lower().endswith(('.mp3','.aac','.wav','.ogg','.opus','.m4a','.flac','.wma','.aiff','.alac','.aif','.weba')):
+                      counts['music' if key.startswith('music/') else 'outside'] += 1
+          if not marker:
+              s3.put_object(Bucket=bucket, Key='music/', Body=b'', IfNoneMatch='*',
+                            ContentType='application/x-directory')
+          s3.head_object(Bucket=bucket, Key='music/')
+          print('Private music folder verified, tracks:', counts['music'], 'audio elsewhere:', counts['outside'])
+          PY
