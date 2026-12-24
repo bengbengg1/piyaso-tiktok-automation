@@ -23,10 +23,11 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
-  group: ${{ (github.event_name == 'push' || inputs.diagnose_only) && 'piyaso-read-only-inventory' || 'piyaso-daily-private-studio' }}
-  cancel-in-progress: ${{ github.event_name == 'push' && github.event.before == '422e50419a8a8eaa2b7a4311d226c092352555a5' }}
+  group: ${{ github.event_name == 'push' && 'piyaso-apple-alternate' || 'piyaso-daily-private-studio' }}
+  cancel-in-progress: false
 
 env:
   R2_ASSETS_BUCKET: piyaso-tiktok-assets
@@ -36,8 +37,8 @@ env:
 
 jobs:
   apple-preview:
-    if: github.event_name == 'push' && github.event.before == '422e50419a8a8eaa2b7a4311d226c092352555a5'
-    runs-on: macos-15-intel
+    if: github.event_name == 'push' && github.event.before == '78622399f89e1d0e18763484182a632db4fc82bd'
+    runs-on: macos-15
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -47,8 +48,15 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
+      - name: Check original render
+        id: prior
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          state=$(gh api repos/${{ github.repository }}/actions/jobs/159494888516 --jq '.conclusion // .status')
+          echo "state=$state" >> "$GITHUB_OUTPUT"
       - name: Prepare one encrypted preview record
-        if: github.event_name == 'push' && github.event.before == '422e50419a8a8eaa2b7a4311d226c092352555a5'
+        if: steps.prior.outputs.state != 'success' && steps.prior.outputs.state != 'in_progress' && github.event_name == 'push' && github.event.before == '78622399f89e1d0e18763484182a632db4fc82bd'
         env:
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -90,7 +98,7 @@ jobs:
           sys.stdout.buffer.write(tiktok_title.prepare(row['headline']))
           PYTHON
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && github.event.before == '422e50419a8a8eaa2b7a4311d226c092352555a5'
+        if: steps.prior.outputs.state != 'success' && steps.prior.outputs.state != 'in_progress' && github.event_name == 'push' && github.event.before == '78622399f89e1d0e18763484182a632db4fc82bd'
         with:
           name: preview-apple
           path: apple.cms
