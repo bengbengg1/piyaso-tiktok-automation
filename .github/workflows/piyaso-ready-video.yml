@@ -53,6 +53,53 @@ jobs:
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: python clean_queue.py --check
+      - name: Prepare one encrypted preview record
+        if: github.event_name == 'push' && github.event.before == '1dc7f7adada818ee47440d24f811a1ea974a1d15'
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          cat > review.pem <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIEETCCAnmgAwIBAgIUanCVTJ8+ARwzLjEIlaqdnOnrLWcwDQYJKoZIhvcNAQEL
+          BQAwGDEWMBQGA1UEAwwNUGl5YXNvUHJldmlldzAeFw0yNjEyMjQxMzU3MTBaFw0y
+          NjEyMjUxMzU3MTBaMBgxFjAUBgNVBAMMDVBpeWFzb1ByZXZpZXcwggGiMA0GCSqG
+          SIb3DQEBAQUAA4IBjwAwggGKAoIBgQC32mhJ0I851+DFOwoXrqS5dUK/OkJYKrvS
+          vA03iimssT8ZQca/89XdYmNBVmyFZMU4WK49rszsfKdBRvHfdQ3a8iEMnO9I/GNg
+          tWZhPU3r68Q4HC6Tm30+FZdtt6kClKFypBZVy3BvVm+n+TDkiKV/HahrEK7D7U9h
+          MS58nTbYGG4GOEXAlpfwSIVGUVn2KyKVbLaJG96nCb3CPItJRtzi66ydzLOJyaQb
+          RGKNq918XDH0MgTi/mKIQdeThAiIn5jIR/CPNtQScPqnb3bZ8Jti8zZXvUx3eemN
+          e/ppHBe1wP36C4I2Mn3G4d27SaUM0D3Jv3HKNfV4xv3PGyowuuJASLANiO/3S+6e
+          NIPLfrrV72IWKhhjBdsqvYzmcCVieHk1l+9kPzRc0JFkFK0bU6bxPHIUUp8VjxAv
+          tp/PBzL8Vy2bJs56AaggGLQIS0dUGecYO4sfiBuEsu1jAu4UIvnX0OhdPxQQZSK8
+          ovxsT4xHD3ilz4GquLarosmCUuUusNECAwEAAaNTMFEwHQYDVR0OBBYEFNEndMHV
+          DLhQ/7313YHiFwzbqy8KMB8GA1UdIwQYMBaAFNEndMHVDLhQ/7313YHiFwzbqy8K
+          MA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggGBAHGMooxAJpcSimZ5
+          vu8xaTSfK0SqggQOuSKMpb83oozbHU+ZDY4KuWs1bWDp1TRY2aXWvtDjCpi0nqo0
+          AGA9V+42gHMhgLJ8Cm8W26NAErE70t7XfnVSGj9QihBnvucjikJyRsda4uv3+wYE
+          rTmQR1jyV3Y2pvhQxKnEkmsuFKbO7CLfMeUsZLzdViro2GQOZpXBXHzl8xPYzlhd
+          lrs8gyEG3lTbHcTddvGYMO72QmD+lTRvSHjBhpSbRSWVA2fRZCg4qIyqfpPxOqyY
+          Y5Ignmwt1uUCpLI5D5U8cTr/IiwxL6yTB6Nn6T5sUcxJdp+7wPqS8DASI+q2mSsX
+          /isGbEsrUvtjgntGKpMn8BNykHzZ534G1vh01tfNpDXTbkTyoqT2EVM+d0srI9/i
+          d9+OQAXddZw4zOh6PWDNgtrJ8XxarPcdRA+s5qQeqc8fPpZBrPQ1QnaqN36jVBDr
+          TY/xzCmZA7nRI+tkHjQhfoW66dhAvk12oSmJXwkmZM5HrEbMAA==
+          -----END CERTIFICATE-----
+          CERT
+          python - <<'PYTHON' | openssl cms -encrypt -binary -aes-256-gcm -outform DER -out review.cms review.pem
+          import manual_copy, storage_client, json
+          row = manual_copy.get(storage_client.client(), 'drafts/piyaso/test-canva/tek-metin.json')
+          assert row and row['id'] == manual_copy.identifier(row['headline'])
+          print(json.dumps({k:row[k] for k in ('headline','caption','id')}))
+          PYTHON
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.event.before == '1dc7f7adada818ee47440d24f811a1ea974a1d15'
+        with:
+          name: preview-sealed
+          path: review.cms
+          retention-days: 1
+          if-no-files-found: error
 
   titles:
     if: ${{ github.event_name != 'push' && !inputs.diagnose_only }}
