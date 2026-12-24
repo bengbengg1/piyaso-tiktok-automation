@@ -22,8 +22,8 @@ class ScheduleTests(unittest.TestCase):
         cls.settings = render.load_json('clip_settings.json')
         cls.copy = render.load_json('ad_copy.json')
 
-    def test_friday_three(self):
-        self.assertEqual(render.day_count(dt.date(2026,10,30), self.config)[0],3)
+    def test_friday_two(self):
+        self.assertEqual(render.day_count(dt.date(2026,10,30), self.config)[0],2)
 
     def test_monday_two(self):
         self.assertEqual(render.day_count(dt.date(2026,11,2), self.config)[0],2)
@@ -38,7 +38,7 @@ class ScheduleTests(unittest.TestCase):
             self.assertEqual(len({j['clip'] for j in jobs}),len(jobs))
 
     def test_not_enough_clips(self):
-        with self.assertRaisesRegex(ValueError,'3 farklı'):
+        with self.assertRaisesRegex(ValueError,'2 farklı'):
             render.pick_jobs(dt.date(2026,10,30),[Path('araba_01.mp4')],self.config,self.settings,self.copy)
 
     def test_same_day_determinism(self):

@@ -1,9 +1,9 @@
-"""Process ready uploads once, preserving the previous raw footage library."""
+"""Rotate channel videos and process legacy uploads once, preserving the previous raw footage library."""
 from __future__ import annotations
 
 import argparse
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 from datetime import datetime
 from hashlib import sha256
 import json
@@ -31,10 +31,14 @@ class Job:
     size: int
     etag: str
     box: tuple | None
+    channel: str = ''
+    scheduled_at: str = ''
 
     @property
     def prefix(self):
         identity = json.dumps([self.key, self.size, self.etag, self.box], ensure_ascii=False)
+        if self.channel:
+            identity = json.dumps([self.channel, self.scheduled_at])
         return DRAFTS + sha256(identity.encode()).hexdigest()[:28] + '/'
 
     @property
@@ -83,6 +87,50 @@ def pending(s3, key='', box=None):
             continue
         jobs.append(job)
     return jobs
+
+
+ROTATION = 'backgrounds/rotation/'
+
+
+def rotation_jobs(s3, config, day, save=False):
+    channels = config['draft_channels']
+    pools = {name: [] for name in channels}
+    for row in _list(s3, ROTATION):
+        key = row['Key']
+        channel = Path(key).parent.name
+        if channel not in pools or key != ROTATION + channel + '/' + Path(key).name:
+            continue
+        if not row.get('Size') or not row.get('ETag') or Path(key).suffix.lower() not in TYPES:
+            continue
+        storage_client.valid_path(key)
+        pools[channel].append(row)
+    existing = {row['Key'] for row in _list(s3, DRAFTS)}
+    times = config['posting_times']['2']
+    jobs = []
+    for index, clock in enumerate(times):
+        for channel, pool in pools.items():
+            if not pool:
+                continue
+            pool.sort(key=lambda r: r['Key'])
+            row = pool[(day.toordinal() * len(times) + index) % len(pool)]
+            job = Job(row['Key'], row['Size'], row['ETag'], None, channel,
+                      f'{day.isoformat()}T{clock}:00+03:00')
+            if job.prefix+'metadata.json' in existing:
+                continue
+            # Freeze the source across retries, including changes to the folder.
+            key = job.prefix+'rotation.json'
+            if key in existing or (save and not manual_copy.put_once(s3, key, asdict(job))):
+                job = load_rotation(s3, job.prefix, channels)
+            jobs.append(job)
+    return jobs
+
+
+def load_rotation(s3, prefix, channels):
+    job = Job(**manual_copy.get(s3, prefix+'rotation.json'))
+    if (job.prefix != prefix or job.channel not in channels or
+            str(Path(storage_client.valid_path(job.key)).parent) != ROTATION + job.channel):
+        raise ValueError('Kanal ile video klasörü uyuşmuyor')
+    return job
 
 
 def _claim(s3, job):
@@ -166,6 +214,8 @@ def process(s3, job):
                    emoji_font='Apple Color Emoji' if tiktok_title.GLYPHS.search(item['headline']) else None,
                    text_detection_status=metadata['status'], map_protection=metadata['protection'],
                    human_quality_review_required=True, publish_allowed=False)
+    if job.channel:
+        receipt.update(channel=job.channel, scheduled_at=job.scheduled_at)
     key = job.prefix+'metadata.json'
     if not manual_copy.put_once(s3, key, receipt) and manual_copy.get(s3, key) != receipt:
         raise RuntimeError('Kayıtlı video bilgileri farklı')
@@ -209,6 +259,14 @@ def main():
     args = parser.parse_args()
     s3 = storage_client.client()
     jobs = pending(s3, os.getenv('SOURCE_KEY', ''), parse_box(os.getenv('MAP_BOX', '')))
+    config = json.loads(Path(__file__).with_name('config.json').read_text(encoding='utf-8'))
+    day = datetime.now(ZoneInfo('Europe/Istanbul')).date()
+    if not os.getenv('SOURCE_KEY') and (args.check or args.prepare):
+        rotation = rotation_jobs(s3, config, day, save=args.prepare)
+        if args.prepare:
+            jobs = rotation + jobs[:2]
+        else:
+            jobs = rotation + jobs
     print(f'Bekleyen video sayısı {len(jobs)}', flush=True)
     if args.check:
         counts = manual_copy.status(s3)
@@ -219,10 +277,8 @@ def main():
             row['Key'].endswith('/metadata.json') for row in _list(s3, DRAFTS)))
         return
     if args.prepare:
-        config = json.loads(Path(__file__).with_name('config.json').read_text(encoding='utf-8'))
-        today = datetime.now(ZoneInfo('Europe/Istanbul')).strftime('%A').lower()
         prepared = []
-        for job in jobs[:config['weekly_plan'][today]]:
+        for job in jobs:
             try:
                 prepare_title(s3, job)
             except manual_copy.StockEmpty:
@@ -239,6 +295,10 @@ def main():
     # files appeared in the meantime. Never fall back to Linux emoji fonts.
     selected = json.loads(os.environ['PREPARED_JOBS'])
     by_prefix = {job.prefix: job for job in jobs}
+    for prefix in selected:
+        if prefix not in by_prefix and prefix.startswith(DRAFTS) and prefix.endswith('/'):
+            if manual_copy.get(s3, prefix+'rotation.json') is not None and manual_copy.get(s3, prefix+'metadata.json') is None:
+                by_prefix[prefix] = load_rotation(s3, prefix, config['draft_channels'])
     run(s3, [by_prefix[key] for key in selected if key in by_prefix])
 
 

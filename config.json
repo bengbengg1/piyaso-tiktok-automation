@@ -15,20 +15,16 @@
     "tuesday": 2,
     "wednesday": 2,
     "thursday": 2,
-    "friday": 3,
-    "saturday": 3,
-    "sunday": 3
+    "friday": 2,
+    "saturday": 2,
+    "sunday": 2
   },
+  "draft_channels": [
+    "tiktok-istanbul", "tiktok-ankara", "tiktok-izmir", "tiktok-antalya",
+    "instagram-piyasoo", "instagram-piyasoo-app"
+  ],
   "posting_times": {
-    "2": [
-      "13:00",
-      "20:00"
-    ],
-    "3": [
-      "12:30",
-      "17:00",
-      "20:30"
-    ]
+    "2": ["12:30", "18:30"]
   },
   "text_detection": {
     "mode": "auto",

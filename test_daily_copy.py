@@ -84,8 +84,8 @@ class DailyCopyTests(unittest.TestCase):
         self.assertTrue(seen[0]['response_format']['json_schema']['strict'])
         self.assertEqual(seen[0]['response_format']['json_schema']['schema']['required'], ['items'])
 
-    def test_friday_has_three_ads(self):
-        self.assertEqual(len(self.jobs), 3)
+    def test_friday_has_two_ads(self):
+        self.assertEqual(len(self.jobs), 2)
 
     def test_prompt_includes_user_approved_reference(self):
         prompt = daily_copy.make_prompt(self.jobs, self.style, self.approved, [])
@@ -123,8 +123,8 @@ class DailyCopyTests(unittest.TestCase):
             generated = daily_copy.generate_for_day(
                 self.date, generate=self.fake, provider='groq', history_path=history,
                 output_root=Path(tmp) / 'outputs')
-            self.assertEqual(len(generated['items']), 3)
-            self.assertEqual(len(daily_copy.history_entries(history)), 3)
+            self.assertEqual(len(generated['items']), 2)
+            self.assertEqual(len(daily_copy.history_entries(history)), 2)
             second = daily_copy.generate_for_day(
                 self.date, generate=lambda _: self.fail('must reuse history'),
                 provider='groq', history_path=history, output_root=Path(tmp) / 'outputs')

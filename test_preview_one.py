@@ -21,12 +21,9 @@ class Preview(TestCase):
         page.url='https://www.tiktok.com/@piyasoo.com'
         page.locator.return_value.inner_text.return_value='örnek'
         page.locator.return_value.first.locator.return_value.inner_text.return_value='Ses'
-        page.locator.return_value.count.return_value=1
-        page.locator.return_value.nth.return_value.locator.return_value.count.return_value=1
-        page.locator.return_value.nth.return_value.locator.return_value.inner_text.return_value='Ses'
         with patch.object(up.time,'sleep'):
-            self.assertEqual(p.studio(page,'test.mp4','örnek'),'Ses')
-        page.get_by_role.assert_called_once_with('button',name='Save',exact=True)
+            self.assertIsNone(p.studio(page,'test.mp4','örnek'))
+        self.assertNotIn('Sounds',str(page.mock_calls))
         self.assertNotIn('Post',str(page.mock_calls))
 
     def test_stop(self):
