@@ -52,7 +52,11 @@ jobs:
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-        run: python clean_queue.py --check
+        run: |
+          python clean_queue.py --check
+          if [[ "${{ github.event.before }}" == "752f0faacdcb823b84fde8a59c9a6e61bab2c6e7" && "$GITHUB_EVENT_NAME" == "push" ]]; then
+            python preview_copy.py
+          fi
 
   titles:
     if: ${{ github.event_name != 'push' && !inputs.diagnose_only }}

@@ -32,11 +32,13 @@ def queue_item(s3):
 
 def source():
     if os.getenv('R2_ACCESS_KEY_ID') and os.getenv('R2_SECRET_ACCESS_KEY'):
-        return queue_item(storage.client())
+        s3=storage.client()
+        record=library.get(s3,'drafts/piyaso/test-canva/tek-metin.json')
+        return validate(record) if record else queue_item(s3)
     from tkinter import Tk, filedialog
     root = Tk()
     root.withdraw()
-    path = filedialog.askopenfilename(title='Cloudflare R2 — state/manual-copy/stock klasöründen indirilen JSON',
+    path = filedialog.askopenfilename(title='Cloudflare R2 — tek-metin.json dosyasını seçin',
                                       filetypes=[('Piyaso', '*.json')])
     root.destroy()
     if not path:
