@@ -1,9 +1,9 @@
 """Piyaso TikTok ONLY: user-written, single-use ad-copy stock in PRIVATE Cloudflare R2.
 
 S3 keys:
-  state/manual-copy-v2/stock/<sha>.json  -- available or temporarily reserved text
-  state/manual-copy-v2/claims/<sha>.json -- immutable reservation by day/slot
-  state/manual-copy-v2/used/<sha>.json   -- immutable use audit; stock removed on success
+  state/manual-copy-v4/stock/<sha>.json  -- available or temporarily reserved text
+  state/manual-copy-v4/claims/<sha>.json -- immutable reservation by day/slot
+  state/manual-copy-v4/used/<sha>.json   -- immutable use audit; stock removed on success
 
 Claim-first prevents another day using the same line even after a failed render.
 A prepared video retains its claim across retries and dates. No Groq, LLM, automatic writing or fallback.
@@ -16,15 +16,16 @@ import hashlib
 import json
 import re
 import unicodedata
+import brand
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-PREFIX = 'state/manual-copy-v2/'
+PREFIX = 'state/manual-copy-v4/'
 STOCK = PREFIX + 'stock/'
 CLAIMS = PREFIX + 'claims/'
 USED = PREFIX + 'used/'
 BUCKET = 'piyaso-tiktok-assets'
-DEFAULT_CAPTION = 'Uygulama adı: Piyaso'
+DEFAULT_CAPTION = 'Uygulama adı: Piyasoo'
 MAX_BATCH = 200
 MAX_BYTES = 24 * 1024
 
@@ -137,7 +138,7 @@ def parse_batch(content):
         if not isinstance(title, str) or not isinstance(caption, str):
             raise ValueError(f'{index}. satırda metin bekleniyordu')
         # Preserve the user's spelling and emoji; don't rewrite creative copy.
-        title, caption = title.strip(), caption.strip()
+        title, caption = brand.correct(title.strip()), brand.correct(caption.strip())
         # JSON girdisinde kullanıcıya ait çok satırlı TikTok metni korunur.
         # Render katmanı kelime sınırlarından otomatik satır kaydırır.
         if '\r' in title or '\r' in caption or '\n' in caption:
