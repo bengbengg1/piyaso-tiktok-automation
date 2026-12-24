@@ -31,7 +31,15 @@ def can_read_metrics(channels, now):
         try:
             if not isinstance(buffer_setup.query_buffer(query).get('aggregatedPostMetrics'),dict):
                 return False
-        except Exception:
+        except Exception as exc:
+            # Only fixed categories, never log a response body, identifier or token.
+            reason=str(exc).lower()
+            if any(word in reason for word in ('scope','insightsread','insights:read','permission','forbidden','unauthorized')) or getattr(exc,'code',0)==403:
+                print('Insights access denied by Buffer')
+            elif getattr(exc,'code',0)==429:
+                print('Buffer rate limit')
+            else:
+                print('Insights check unavailable')
             return False
     return True
 
@@ -88,6 +96,8 @@ def read_batch(refs, metrics):
 def refresh(s, group, now):
     cfg=json.loads(Path('config.json').read_text())
     channels=delivery.targets(s,group,cfg)
+    if os.environ.get('INSIGHTS_ONLY_KEY','').strip():
+        os.environ['BUFFER_API_KEY']=os.environ['INSIGHTS_ONLY_KEY'].strip()
     path=DEST+group+'.json'
     try:
         previous=json.loads(s.get_object(Bucket=queue.BUCKET,Key=path)['Body'].read(1024*1024))
@@ -111,7 +121,9 @@ def refresh(s, group, now):
     for i in range(0,len(todo),12):
         batch=todo[i:i+12]
         try:
-            rows=read_batch(batch,access)
+            rows=read_batch(batch,True)
+            if any(row and row.get('metrics') for row in rows):
+                access=True
         except Exception:
             try:
                 rows=read_batch(batch,False)

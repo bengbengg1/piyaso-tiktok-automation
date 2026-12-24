@@ -22,10 +22,13 @@ jobs:
         include:
           - group: instagram
             token: BUFFER_INSTAGRAM_API_KEY
+            reader: BUFFER_INSTAGRAM_INSIGHTS_KEY
           - group: cities
             token: BUFFER_CITIES_API_KEY
+            reader: BUFFER_CITIES_INSIGHTS_KEY
           - group: antalya
             token: BUFFER_API_KEY
+            reader: BUFFER_INSIGHTS_KEY
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,6 +41,7 @@ jobs:
         env:
           ACCOUNT_GROUP: ${{ matrix.group }}
           BUFFER_API_KEY: ${{ secrets[matrix.token] }}
+          INSIGHTS_ONLY_KEY: ${{ secrets[matrix.reader] }}
           BUFFER_CHANNEL_ID: ${{ matrix.group == 'antalya' && secrets.BUFFER_CHANNEL_ID || '' }}
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
