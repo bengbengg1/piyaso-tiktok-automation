@@ -1,6 +1,9 @@
 name: Verify Buffer city channels
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/buffer-cities.yml", "buffer_cities.py"]
 permissions:
   contents: read
 jobs:

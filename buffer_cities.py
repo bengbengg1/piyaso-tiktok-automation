@@ -40,6 +40,9 @@ def main():
         manual_copy.put_once(s, KEY, mapping)
     if manual_copy.get(s, KEY) != mapping:
         raise SystemExit('Mapping conflict')
+    for city, channel_id in mapping.items():
+        paused = next(r.get('isQueuePaused') for r in rows if r.get('id') == channel_id)
+        print(city, 'verified, queue paused:', paused)
     print('Verified three private channel IDs. No posts.')
 
 
