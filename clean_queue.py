@@ -133,9 +133,18 @@ def load_rotation(s3, prefix, channels):
     return job
 
 
+def city_for(job):
+    if job.channel.startswith('tiktok-'):
+        city = job.channel.removeprefix('tiktok-')
+        if city not in manual_copy.CITIES:
+            raise ValueError('Tanımsız TikTok şehri')
+        return city
+    return ''
+
+
 def _claim(s3, job):
     today = datetime.now(ZoneInfo('Europe/Istanbul')).date().isoformat()
-    return manual_copy.reserve_for_day(s3, today, [{'name': job.key}], video_id=job.prefix)
+    return manual_copy.reserve_for_day(s3, today, [{'name': job.key}], video_id=job.prefix, city=city_for(job))
 
 
 def prepare_title(s3, job):
@@ -208,7 +217,7 @@ def process(s3, job):
         with closing(s3.get_object(Bucket=BUCKET, Key=key)['Body']) as obj:
             if obj.read(len(body)+1) != body:
                 raise RuntimeError('Kayıtlı açıklama farklı') from exc
-    manual_copy.finalize_day(s3, doc['date'], doc)
+    manual_copy.finalize_day(s3, doc['date'], doc, city=city_for(job))
     receipt = dict(source_key=job.key, library_id=item['library_id'], headline=item['headline'],
                    caption=caption, manual_copy=True, headline_font='TikTok Sans Bold',
                    emoji_font='iamcal/emoji-data Apple 64' if tiktok_title.GLYPHS.search(item['headline']) else None,
@@ -269,6 +278,8 @@ def main():
         jobs = rotation_jobs(s3, config, day, save=args.prepare)
     print(f'Bekleyen video sayısı {len(jobs)}', flush=True)
     if args.check:
+        for city in manual_copy.CITIES:
+            print(city, manual_copy.status(s3, city))
         counts = manual_copy.status(s3)
         print('Kullanılabilir cümle sayısı', counts['available'])
         print('Ayrılmış cümle sayısı', counts['reserved'])
@@ -282,10 +293,8 @@ def main():
             try:
                 prepare_title(s3, job)
             except manual_copy.StockEmpty:
-                if not prepared:
-                    raise
-                print('Kalan videolar yeni cümle bekliyor.')
-                break
+                print(job.channel or 'Genel', 'yeni cümle bekliyor.')
+                continue
             prepared.append(job.prefix)
         if os.getenv('GITHUB_OUTPUT'):
             with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as log:

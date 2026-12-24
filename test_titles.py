@@ -162,3 +162,17 @@ class LibraryWorkflow(unittest.TestCase):
             queue.prepare_title(self.s3, job)
         self.assertNotEqual(queue._claim(self.s3,self.job)['items'][0]['library_id'],
                             queue._claim(self.s3,other)['items'][0]['library_id'])
+
+    def test_city_isolation(self):
+        self.add()
+        for city in stock.CITIES:
+            stock.import_batch(self.s3, 'Yeni şehir başlığı '+city, city=city)
+        for city in stock.CITIES:
+            job = queue.Job('backgrounds/rotation/tiktok-'+city+'/v.mp4',3,'v',None,'tiktok-'+city,'12:30')
+            doc = queue._claim(self.s3,job)
+            self.assertEqual(doc['items'][0]['headline'],'Yeni şehir başlığı '+city)
+            self.assertEqual(doc,queue._claim(self.s3,job))
+            self.assertEqual(stock.status(self.s3,city)['reserved'],1)
+            with self.assertRaises(stock.StockEmpty):
+                queue._claim(self.s3,queue.Job(job.key,3,'v',None,job.channel,'18:30'))
+        self.assertEqual(stock.status(self.s3)['available'],1)

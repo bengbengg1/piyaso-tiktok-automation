@@ -1,9 +1,9 @@
 """Piyaso TikTok ONLY: user-written, single-use ad-copy stock in PRIVATE Cloudflare R2.
 
 S3 keys:
-  state/manual-copy/stock/<sha>.json  -- available or temporarily reserved text
-  state/manual-copy/claims/<sha>.json -- immutable reservation by day/slot
-  state/manual-copy/used/<sha>.json   -- immutable use audit; stock removed on success
+  state/manual-copy-v2/stock/<sha>.json  -- available or temporarily reserved text
+  state/manual-copy-v2/claims/<sha>.json -- immutable reservation by day/slot
+  state/manual-copy-v2/used/<sha>.json   -- immutable use audit; stock removed on success
 
 Claim-first prevents another day using the same line even after a failed render.
 A prepared video retains its claim across retries and dates. No Groq, LLM, automatic writing or fallback.
@@ -19,7 +19,7 @@ import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-PREFIX = 'state/manual-copy/'
+PREFIX = 'state/manual-copy-v2/'
 STOCK = PREFIX + 'stock/'
 CLAIMS = PREFIX + 'claims/'
 USED = PREFIX + 'used/'
@@ -166,7 +166,20 @@ def check_renderable(item):
         raise ValueError('Bu açıklama etiketlerle birlikte 150 karakteri aşıyor')
 
 
-def import_batch(s3, content, *, verify_layout=True):
+CITIES = ('istanbul', 'ankara', 'izmir', 'antalya')
+
+
+def library_paths(city):
+    if city == '':
+        return STOCK, CLAIMS, USED
+    if city not in CITIES:
+        raise ValueError('Bilinmeyen şehir')
+    root = PREFIX + city + '/'
+    return root+'stock/', root+'claims/', root+'used/'
+
+
+def import_batch(s3, content, *, verify_layout=True, city=''):
+    stock_prefix, claims_prefix, used_prefix = library_paths(city)
     parsed = parse_batch(content)
     if verify_layout:
         for item in parsed:
@@ -176,21 +189,22 @@ def import_batch(s3, content, *, verify_layout=True):
     now = dt.datetime.now(dt.timezone.utc).isoformat()
     for item in parsed:
         id_ = item['id']
-        if get(s3, CLAIMS + id_ + '.json') is not None or get(s3, USED + id_ + '.json') is not None:
+        if get(s3, claims_prefix + id_ + '.json') is not None or get(s3, used_prefix + id_ + '.json') is not None:
             count['already_used_or_reserved'] += 1
             continue
         entry = {'schema': 1, 'id': id_, 'headline': item['headline'],
                  'caption': item['caption'], 'added_at': now}
-        if put_once(s3, STOCK + id_ + '.json', entry):
+        if put_once(s3, stock_prefix + id_ + '.json', entry):
             count['added'] += 1
         else:
             count['already_available'] += 1
     return count
 
 
-def _all_claims(s3):
+def _all_claims(s3, city=''):
+    stock_prefix, claims_prefix, used_prefix = library_paths(city)
     claims = {}
-    for key, _ in keys(s3, CLAIMS):
+    for key, _ in keys(s3, claims_prefix):
         item = get(s3, key)
         if item is None:
             raise RuntimeError('Talep edilen reklam rezervasyonu kayboldu: ' + key)
@@ -198,21 +212,23 @@ def _all_claims(s3):
     return claims
 
 
-def status(s3):
-    claims = _all_claims(s3)
-    used_ids = {key[len(USED):-5] for key, _ in keys(s3, USED)}
-    stock = keys(s3, STOCK)
-    return {'available': sum(1 for key, _ in stock if key[len(STOCK):-5] not in claims),
+def status(s3, city=''):
+    stock_prefix, claims_prefix, used_prefix = library_paths(city)
+    claims = _all_claims(s3, city)
+    used_ids = {key[len(used_prefix):-5] for key, _ in keys(s3, used_prefix)}
+    stock = keys(s3, stock_prefix)
+    return {'available': sum(1 for key, _ in stock if key[len(stock_prefix):-5] not in claims),
             'reserved': sum(1 for id_ in claims if id_ not in used_ids),
             'used': len(used_ids)}
 
 
-def list_available(s3):
-    claims = _all_claims(s3)
+def list_available(s3, city=''):
+    stock_prefix, claims_prefix, used_prefix = library_paths(city)
+    claims = _all_claims(s3, city)
     results = []
-    for key, _ in keys(s3, STOCK):
-        id_ = key[len(STOCK):-5]
-        if id_ in claims or get(s3, USED + id_ + '.json') is not None:
+    for key, _ in keys(s3, stock_prefix):
+        id_ = key[len(stock_prefix):-5]
+        if id_ in claims or get(s3, used_prefix + id_ + '.json') is not None:
             continue
         item = get(s3, key)
         if item is not None:
@@ -224,13 +240,14 @@ class StockEmpty(RuntimeError):
     """Wait for the user's next batch without marking a video as failed."""
 
 
-def reserve_for_day(s3, day, selected, *, video_id=None):
+def reserve_for_day(s3, day, selected, *, video_id=None, city=''):
     """Atomic, retry-safe assignment. `selected` are preflight's ordered video dicts."""
+    stock_prefix, claims_prefix, used_prefix = library_paths(city)
     dt.date.fromisoformat(day)
     names = [p['name'] for p in selected]
     if not names or len(set(names)) != len(names):
         raise ValueError('Her slot için farklı kaynak video gerekli')
-    claims = _all_claims(s3)
+    claims = _all_claims(s3, city)
     assigned = {}
     if video_id is not None and (not video_id or len(names) != 1):
         raise ValueError('Hazır video için tek bir kaynak gerekli')
@@ -248,11 +265,11 @@ def reserve_for_day(s3, day, selected, *, video_id=None):
             assigned[slot] = claim
     free = []
     missing = len(names) - len(assigned)
-    for key, _ in keys(s3, STOCK):
+    for key, _ in keys(s3, stock_prefix):
         if video_id is not None and len(free) >= missing:
             break
-        id_ = key[len(STOCK):-5]
-        if id_ in claims or get(s3, USED + id_ + '.json') is not None:
+        id_ = key[len(stock_prefix):-5]
+        if id_ in claims or get(s3, used_prefix + id_ + '.json') is not None:
             continue
         record = get(s3, key)
         if record is not None:
@@ -272,11 +289,11 @@ def reserve_for_day(s3, day, selected, *, video_id=None):
                      'source_clip': name, 'headline': item['headline'], 'caption': item['caption']}
             if video_id is not None:
                 claim['video_id'] = video_id
-            if put_once(s3, CLAIMS + id_ + '.json', claim):
+            if put_once(s3, claims_prefix + id_ + '.json', claim):
                 assigned[slot] = claim
                 used_this_round.add(id_)
                 break
-            existing = get(s3, CLAIMS + id_ + '.json')
+            existing = get(s3, claims_prefix + id_ + '.json')
             if existing == claim:
                 assigned[slot] = existing
                 used_this_round.add(id_)
@@ -290,30 +307,32 @@ def reserve_for_day(s3, day, selected, *, video_id=None):
                        'caption': assigned[slot]['caption']} for slot in range(1, len(names)+1)]}
 
 
-def finalize_day(s3, day, document):
+def finalize_day(s3, day, document, city=''):
     """Only after the day's video drafts exist: archive use then physically delete stock."""
+    stock_prefix, claims_prefix, used_prefix = library_paths(city)
     if document.get('date') != day or document.get('generation_type') != 'manual_library':
         raise ValueError('Günlük kayıt manuel kütüphane değil veya tarihi yanlış')
     count = 0
     for item in document['items']:
         id_ = item['library_id']
-        claim = get(s3, CLAIMS + id_ + '.json')
+        claim = get(s3, claims_prefix + id_ + '.json')
         if (claim is None or claim.get('date') != day or claim.get('slot') != item['slot']
                 or claim.get('source_clip') != item['source_clip']
                 or claim.get('headline') != item['headline']
                 or claim.get('caption') != item['caption']):
             raise RuntimeError('Reklam kullanım kaydı ile rezervasyon eşleşmiyor')
         used_record = {**claim, 'status': 'used_in_private_video'}
-        if not put_once(s3, USED + id_ + '.json', used_record):
-            if get(s3, USED + id_ + '.json') != used_record:
+        if not put_once(s3, used_prefix + id_ + '.json', used_record):
+            if get(s3, used_prefix + id_ + '.json') != used_record:
                 raise RuntimeError('Reklam daha önce farklı biçimde kullanılmış')
-        s3.delete_object(Bucket=BUCKET, Key=STOCK + id_ + '.json')
+        s3.delete_object(Bucket=BUCKET, Key=stock_prefix + id_ + '.json')
         count += 1
     return count
 
 
 def main():
     parser = argparse.ArgumentParser(description='Manuel Piyaso TikTok cümle kütüphanesi (R2)')
+    parser.add_argument('--city', choices=('', *CITIES), default='')
     sub = parser.add_subparsers(dest='action', required=True)
     add = sub.add_parser('import', help='Her satır bir cümle; isteğe bağlı cümle || açıklama')
     source = add.add_mutually_exclusive_group(required=True)
@@ -325,19 +344,19 @@ def main():
     import storage_client
     s3 = storage_client.client()
     if args.action == 'status':
-        print(json.dumps(status(s3), ensure_ascii=False, indent=2))
+        print(json.dumps(status(s3, args.city), ensure_ascii=False, indent=2))
         return
     if args.action == 'list':
-        print(json.dumps(list_available(s3), ensure_ascii=False, indent=2))
+        print(json.dumps(list_available(s3, args.city), ensure_ascii=False, indent=2))
         return
     if args.stdin:
         import sys
         raw = sys.stdin.read()
     else:
         raw = args.file.read_text(encoding='utf-8')
-    result = import_batch(s3, raw)
+    result = import_batch(s3, raw, city=args.city)
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    print('Güncel durum:', json.dumps(status(s3), ensure_ascii=False))
+    print('Güncel durum:', json.dumps(status(s3, args.city), ensure_ascii=False))
 
 
 if __name__ == '__main__':

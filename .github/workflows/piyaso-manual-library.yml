@@ -12,6 +12,11 @@ on:
           - add
           - status
         default: status
+      city:
+        description: 'Başlık kütüphanesi'
+        type: choice
+        default: genel
+        options: [genel, istanbul, ankara, izmir, antalya]
       batch:
         description: 'ADD: Her satira bir cumle, veya cumle || aciklama (maks. 200)'
         required: false
@@ -34,6 +39,7 @@ jobs:
       R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      CITY: ${{ inputs.city }}
       MANUAL_BATCH: ${{ inputs.batch }}
     steps:
       - name: Mevcut projeyi getir
@@ -53,9 +59,9 @@ jobs:
               echo 'Cümle listesi boş olamaz.' >&2
               exit 2
             fi
-            printf '%s\n' "$MANUAL_BATCH" | python manual_copy.py import --stdin
+            printf '%s\n' "$MANUAL_BATCH" | python manual_copy.py --city "${CITY#genel}" import --stdin
           else
-            python manual_copy.py status
+            python manual_copy.py --city "${CITY#genel}" status
           fi
           {
             echo '### TikTok manuel reklam kütüphanesi'
