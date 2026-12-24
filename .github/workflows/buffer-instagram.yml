@@ -1,6 +1,9 @@
 name: Verify Instagram channels without posting
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/buffer-instagram.yml", "buffer_instagram.py"]
 permissions:
   contents: read
 jobs:

@@ -43,4 +43,7 @@ if __name__ == '__main__':
         manual_copy.put_once(store, KEY, resolved)
     if manual_copy.get(store, KEY) != resolved:
         raise SystemExit('Instagram mapping conflict')
+    for role, channel in resolved.items():
+        row = next(r for r in rows if r.get('id') == channel)
+        print(role, 'verified, queue paused:', row.get('isQueuePaused'))
     print('Both Instagram roles verified. No posts.')
