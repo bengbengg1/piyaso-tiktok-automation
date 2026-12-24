@@ -23,8 +23,8 @@ class Rotation(unittest.TestCase):
 
     def test_rotation(self):
         today = self.plan()
-        self.assertEqual(len(today),12)
-        self.assertEqual(len({j.prefix for j in today+self.plan(1)}),24)
+        self.assertEqual(len(today),13)
+        self.assertEqual(len({j.prefix for j in today+self.plan(1)}),26)
         for channel in self.config['draft_channels']:
             items = [j for j in today+self.plan(1) if j.channel == channel]
             self.assertEqual([j.scheduled_at[11:16] for j in items[:2]], ['12:30','18:30'])
@@ -53,8 +53,12 @@ class Rotation(unittest.TestCase):
 
     def test_instagram_roles(self):
         jobs = [j for j in self.plan() if j.channel.startswith('instagram-')]
-        self.assertEqual(len(jobs),4)
+        self.assertEqual(len(jobs),5)
         self.assertEqual({j.channel for j in jobs}, {'instagram-piyasoo','instagram-influencer'})
+        for channel, clocks in [('instagram-piyasoo',['12:30','18:30','21:30']),
+                                ('instagram-influencer',['12:30','18:30'])]:
+            self.assertEqual([j.scheduled_at[11:] for j in jobs if j.channel == channel],
+                             [clock+':00+03:00' for clock in clocks])
         for j in jobs:
             self.assertTrue(j.key.startswith(q.ROTATION+j.channel+'/'))
-        self.assertEqual(len({j.prefix for j in jobs}),4)
+        self.assertEqual(len({j.prefix for j in jobs}),5)

@@ -58,4 +58,4 @@ Cloudflare R2 ücretsiz depolama payı *hesabın genelinde* uygulanır. Ekran g�
 - `instagram-piyasoo/` (resmî hesap)
 - `instagram-influencer/` (influencer hesabı)
 
-Boş klasörler atlanır. Günlük işlem 12.30 ve 18.30 için kanal başına iki özel taslak planlar. Eski `backgrounds/ready/` dosyaları yalnızca tek dosya elle seçilince işlenir. Taslaklar R2 içinde kalır. Kanal ve saat bilgisi her taslağın metadata.json dosyasına yazılır.
+Boş klasörler atlanır. Günlük işlem 12.30 ve 18.30 için kanal başına iki özel taslak planlar. Resmî Instagram hesabı için 21.30’da üçüncü bir taslak planlanır. Saatler Türkiye saatidir. Eski `backgrounds/ready/` dosyaları yalnızca tek dosya elle seçilince işlenir. Taslaklar R2 içinde kalır. Kanal ve saat bilgisi her taslağın metadata.json dosyasına yazılır.

@@ -24,6 +24,7 @@
     "tiktok-istanbul", "tiktok-ankara", "tiktok-izmir", "tiktok-antalya",
     "instagram-piyasoo", "instagram-influencer"
   ],
+  "channel_times": {"instagram-piyasoo": ["12:30", "18:30", "21:30"]},
   "posting_times": {
     "2": ["12:30", "18:30"]
   },

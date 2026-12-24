@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 from botocore.exceptions import ClientError
 
 import manual_copy
-from social_captions import scheduled_caption
+from social_captions import scheduled_caption, channel_times
 import storage_client
 import tiktok_title
 from clean_video import clean_video, parse_box, TYPES
@@ -106,12 +106,14 @@ def rotation_jobs(s3, config, day, save=False):
         storage_client.valid_path(key)
         pools[channel].append(row)
     existing = {row['Key'] for row in _list(s3, DRAFTS)}
-    times = config['posting_times']['2']
+    schedules = {c: channel_times(c, config) for c in channels}
     jobs = []
-    for index, clock in enumerate(times):
+    for clock in sorted({t for times in schedules.values() for t in times}):
         for channel, pool in pools.items():
-            if not pool:
+            times = schedules[channel]
+            if not pool or clock not in times:
                 continue
+            index = times.index(clock)
             pool.sort(key=lambda r: r['Key'])
             row = pool[(day.toordinal() * len(times) + index) % len(pool)]
             job = Job(row['Key'], row['Size'], row['ETag'], None, channel,
