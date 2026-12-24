@@ -1,8 +1,16 @@
-"""Standardize app mentions while retaining everyday Turkish expressions."""
+"""Correct legacy Turkish copy without changing technical IDs or existing Piyasoo mentions."""
 import re
 
-_NAME = re.compile(r"\bpiyaso\b(?!\s+(?:yap\w*|biraz\b|dediğiniz\b|nerede\b|nerde\b))", re.I)
+_ACTIVITY = re.compile(r"\bpiyaso(ya|su|nun)\b|\bpiyaso\b(?=\s+(?:yap\w*|biraz|dediğiniz|nerede|nerde)\b)", re.I)
+_NAME = re.compile(r"\bpiyaso\b", re.I)
 
 
 def correct(text):
-    return _NAME.sub(lambda m: 'PİYASOO' if m.group().isupper() else 'Piyasoo', text)
+    def activity(match):
+        suffix = (match[1] or '').lower()
+        word = 'piyasa' + {'': '', 'ya': 'ya', 'su': 'sı', 'nun': 'nın'}[suffix]
+        if match[0].isupper():
+            return word.replace('i', 'İ').upper()
+        return word.capitalize() if not text[:match.start()].strip() else word
+
+    return _NAME.sub('Piyasoo', _ACTIVITY.sub(activity, text))

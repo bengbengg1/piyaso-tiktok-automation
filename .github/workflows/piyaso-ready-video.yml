@@ -121,7 +121,7 @@ jobs:
         run: python clean_queue.py
 
   brand-update:
-    if: github.event_name == 'push' && github.event.before == '8ab0b5df97ef8410751bc5d3ab3519fc335e9ec7' && github.run_attempt == '1'
+    if: github.event_name == 'push' && github.event.before == '8d3e2a798f62383d80c8e51b672ab2a0ae7db8ad' && github.run_attempt == '1'
     concurrency: piyaso-daily-private-studio
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -145,7 +145,7 @@ jobs:
               for field in ('headline','caption'):
                   row[field]=brand.correct(row[field])
               row['id']=m.identifier(row['headline'])
-              dest=key.rsplit('/',1)[0].replace('manual-copy-v2','manual-copy-v3')+'/'+row['id']+'.json'
+              dest=key.rsplit('/',1)[0].replace('manual-copy-v2','manual-copy-v4')+'/'+row['id']+'.json'
               m.put_once(s,dest,row)
               assert m.get(s,dest)==row
           with cf.ThreadPoolExecutor(10) as pool:
@@ -153,6 +153,6 @@ jobs:
                   assert m.status(s,city)==dict(available=56,reserved=0,used=0)
                   prefix=m.library_paths(city)[0]
                   list(pool.map(stage,[key for key,_ in m.keys(s,prefix)]))
-                  assert len(m.keys(s,prefix.replace('manual-copy-v2','manual-copy-v3')))==56
-                  print(city or 'original','verified 56',flush=True)
+                  assert len(m.keys(s,prefix.replace('manual-copy-v2','manual-copy-v4')))==56
+                  print(city or 'original','verified 56 corrected',flush=True)
           PY
