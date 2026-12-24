@@ -119,3 +119,75 @@ jobs:
           OMP_NUM_THREADS: '2'
           OPENBLAS_NUM_THREADS: '1'
         run: python clean_queue.py
+
+  antalya-test:
+    if: github.event_name == 'push' && github.event.before == 'b100c148cda0e87a5fdcb1685697fe6c10eda008' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Render private MP4 only
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          cat > review.pem <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIEBTCCAm2gAwIBAgIUbgMvaK9y02FvOJ5r0ErtmT0OhUUwDQYJKoZIhvcNAQEL
+          BQAwEjEQMA4GA1UEAwwHUHJldmlldzAeFw0yNjEyMjQxNTMwMzBaFw0yNjEyMjUx
+          NTMwMzBaMBIxEDAOBgNVBAMMB1ByZXZpZXcwggGiMA0GCSqGSIb3DQEBAQUAA4IB
+          jwAwggGKAoIBgQDo0thKqYAMNZDL24lkX2CnHcMoKc2VtH4IT7ENENPYoCT9aWs4
+          m+Sc3tOQDtUVvlWFoHOn0TUjCbkhjGd6m6o0NcAaUJHB0bjEHNnubTndck1tllD3
+          BAOAuzLiMuJYyywSqbG4/NO2LfXL743oNeZFZOMk0e+ALIWQ2qfrDckTom6kpEhs
+          i2fJ5dE4iMTOZ0sJO+hwNkb7xNhhQFDxhC8mGVvZby+6ctCFDHCajTwWe2yQqxuL
+          ZSzv5Zu4gQYshzQzf5FQYPWxN9sn0Vd8gd6oFDRVtVobKxctQHwqGk/iSOYaMYEM
+          D5cqcPyi4S81jOPWI2UUl3QJ2K3H7qaIPa3dPYerwlaHygI/T9VxtwaNuxEOkiNC
+          lUOP1sDIkCZssC/qGDOgCDVP3/NeEG8L1tQzSiNTVrMIBnHd9qaRvGej60InMEJj
+          lktFjHuAUh0ceBylz6UIZOEWQZjBrUR+jEBQvArxGSI5oCfnUqZlF/uT5Ej32twE
+          v9CKT5E2I0FaH8ECAwEAAaNTMFEwHQYDVR0OBBYEFImm8qdP/8fNWdTk1v5iK1cN
+          uGghMB8GA1UdIwQYMBaAFImm8qdP/8fNWdTk1v5iK1cNuGghMA8GA1UdEwEB/wQF
+          MAMBAf8wDQYJKoZIhvcNAQELBQADggGBADGGdHxq3Gkv/eSZ6Lvi+ijruzpwQ96u
+          pd4f+3kCCBNtwW4LWf+/vHa3ohMhtRWlSxI6oGnqQ9ayubzFji9jJCZGTOwi6vXh
+          OsfIiWq6BXCCvVqw8r4hzK/bW576q7c3LA+JjNV3ItmymbvCCqmaZcIxuZCKx4NN
+          hMUB3NXPdDT6e5F5Jt+2ImhtOJ4s9PNjZvHhgvO/4misb48ku2n9xVXadQdPuKIo
+          4cZvoSwG1M+D5/QgxjyY8dHjwIz0VU4bK5y6Duyugro0AyB/fRf/81mFENolZMFw
+          QiNlUrJIVMXsYWWOdyczwNwg1eWBOrUY2sVVM0a+DgPdtExA1YKREYvPIdpgRqYR
+          56ZXNNFMaht+E5Yr1Lvdpo9ifLy3ncAiFHyIUJjcVO496bsfgA9nBen3mDccC6zY
+          kcE53UT8028iiwH3BZvE17TEsJzawtzuph6FtPc1ndVmAE4LpA7oFQgKmgnLsX2X
+          JVyNhre0/gX1/npT87IjqwC76zVU5OFTaQ==
+          -----END CERTIFICATE-----
+          CERT
+          python - <<'PY'
+          from pathlib import Path
+          import json,hashlib
+          import manual_copy as m, storage_client as r, clean_video as video, tiktok_title as t
+          from social_captions import CAPTIONS
+          s=r.client()
+          src='backgrounds/rotation/tiktok-antalya/Canva.mp4'
+          raw=s.get_object(Bucket=r.BUCKET,Key=src)['Body'].read()
+          if hashlib.sha256(raw).hexdigest()!='14949f59ae59a7f8b3799158c90de416b50985755852df48a4fba6d43e715e1e':
+              raise SystemExit('Unexpected source')
+          Path('source.mp4').write_bytes(raw)
+          item=m.get(s,m.library_paths('antalya')[0]+'827cdf5c77f9c7d3e787bdb17e65809c.json')
+          bounds=(390,590,930,1540)
+          layer=t.place(t.prepare(item['headline']),1080,1920,bounds)
+          if video._restore('source.mp4',None,None,'antalya.mp4',bounds,layer)!=180:
+              raise SystemExit('Unexpected frame count')
+          Path('text.txt').write_text(CAPTIONS[0]+' '+json.loads(Path('config.json').read_text())['hashtags'])
+          print('Antalya MP4 rendered: 180 frames')
+          PY
+          sha256sum antalya.mp4
+          openssl cms -encrypt -binary -aes-256-gcm -in antalya.mp4 -outform DER -out video.cms review.pem
+      - uses: actions/upload-artifact@v4
+        with:
+          name: antalya-test
+          path: video.cms
+          retention-days: 1
