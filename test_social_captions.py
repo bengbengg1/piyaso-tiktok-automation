@@ -24,7 +24,7 @@ class Captions(unittest.TestCase):
                     self.assertLessEqual(len(text+' '+cfg['hashtags']),150)
                     today.add(text)
                     history[channel].append(text)
-            self.assertEqual(len(today),10)
+            self.assertEqual(len(today),12)
         for rows in history.values():
             self.assertEqual(rows[:27], rows[27:])
             self.assertEqual(len(set(rows[:27])),27)
