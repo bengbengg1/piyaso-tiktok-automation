@@ -13,6 +13,7 @@ from urllib.error import HTTPError
 
 import storage_client as storage
 from social_captions import channel_times
+import panel_slides
 
 BUCKET = storage.BUCKET
 DEST = 'state/piyaso/dashboard-v1/catalog.json'
@@ -148,7 +149,8 @@ def build(s, now):
             listing[DRAFTS].append([path,1,'',''])
     for group in ('cities','antalya','instagram'):
         allow(INSIGHTS + group + '.json')
-    return {'version':1, 'at':iso(now),'expires':iso(now + timedelta(seconds=TTL-90)),
+    slide_series, slide_uploads = panel_slides.catalog(s, allow, upload_ticket)
+    return {'slideSeries':slide_series, 'slideUploads':slide_uploads, 'version':1, 'at':iso(now),'expires':iso(now + timedelta(seconds=TTL-90)),
             'slideDays':json.loads(Path(__file__).with_name('config.json').read_text())['slide_iso_weekdays'],
             'lists':listing, 'reads':reads, 'uploads':upload_slots(s)}
 
@@ -204,7 +206,10 @@ if __name__=='__main__':
         client = storage.client()
         if os.getenv('GITHUB_EVENT_NAME')=='push':
             check_upload(client)
-        publish(client, datetime.now(timezone.utc))
+        now = datetime.now(timezone.utc)
+        cfg = json.loads(Path(__file__).with_name('config.json').read_text())
+        panel_slides.import_pending(client, now, cfg)
+        publish(client, now)
         notify(client)
     except Exception as exc:
         raise SystemExit('Private index update failed: ' + type(exc).__name__) from None
