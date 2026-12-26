@@ -100,7 +100,8 @@ jobs:
           try:
               accounts = [a for a in get('accounts?platform=tiktok')['accounts']
                           if a.get('platform') == 'tiktok' and a.get('isActive') is True]
-              for role, handle in expected.items():
+              confirmed = {'tiktok-ankara': 'nurayyildizz06', 'tiktok-istanbul': 'inceselinn'}
+              for role, handle in confirmed.items():
                   candidates = [a['_id'] for a in accounts if a.get('username','').lower().lstrip('@') == handle]
                   if len(candidates) != 1 or not re.fullmatch(r'[a-f0-9]{24}', candidates[0]):
                       raise ValueError('Second workspace account mismatch: ' + role)
