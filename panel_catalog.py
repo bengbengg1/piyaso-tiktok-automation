@@ -14,7 +14,6 @@ from urllib.error import HTTPError
 import storage_client as storage
 from social_captions import channel_times
 import panel_slides
-import ready_video_delivery
 import zernio_slide_music
 
 BUCKET = storage.BUCKET
@@ -24,6 +23,8 @@ DRAFTS = 'drafts/piyaso/ready/'
 VIDEOS = 'backgrounds/rotation/'
 TRACKS = 'music/'
 READY = 'ready-videos/'
+READY_RECEIPTS = 'state/piyaso/ready-video-v1/'
+READY_VIDEO_LIMIT = 100 * 1024**2
 INSIGHTS = 'state/piyaso/insights-v1/'
 CHANNELS = ('tiktok-istanbul','tiktok-ankara','tiktok-izmir','tiktok-antalya',
             'instagram-piyasoo','instagram-influencer')
@@ -115,14 +116,15 @@ def ready_queue(s, items):
     queue = {}
     for path, size, etag, _ in items:
         role, name = path.split('/')
-        if name.startswith('.') or size > ready_video_delivery.MAX_BYTES:
+        if name.startswith('.') or size > READY_VIDEO_LIMIT:
             continue
         if role not in queue:
-            prefix = ready_video_delivery.RECEIPTS + role + '/files/'
+            prefix = READY_RECEIPTS + role + '/files/'
             used = {Path(key).stem for key, _ in listings(s, prefix)}
             queue[role] = [0, used]
         count, used = queue[role]
-        file_id = ready_video_delivery.fingerprint({'ETag': etag, 'Size': size})
+        # Same ETag/size fingerprint as the evening publisher's receipt names.
+        file_id = sha256(f"{etag.strip(chr(34))}:{size}".encode()).hexdigest()
         if file_id not in used:
             used.add(file_id)
             queue[role][0] = count + 1
