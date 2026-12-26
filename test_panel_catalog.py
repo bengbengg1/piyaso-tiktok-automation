@@ -17,6 +17,7 @@ class Storage:
         assert Bucket == app.BUCKET
         keys = [app.VIDEOS+'tiktok-antalya/izle.mp4', app.VIDEOS+'tiktok-antalya/../other.mp4',
                 app.VIDEOS+'instagram-piyasoo/test.mov', app.VIDEOS+'unrelated/test.mov',
+                app.READY+'tiktok-antalya/008.MP4', app.READY+'instagram-influencer/excluded.mp4',
                 app.TRACKS+'test.mp3', app.TRACKS+'archived/test.mp3',app.TRACKS+'x.m4a',
                 app.TITLES+'antalya/stock/'+'a'*32+'.json',app.TITLES+'stock/'+'b'*32+'.json',
                 app.TITLES+'config.json',app.TITLES+'old/stock/'+'a'*32+'.json',
@@ -29,7 +30,7 @@ class Storage:
     def generate_presigned_url(self, method, Params, ExpiresIn, HttpMethod):
         if method=='put_object':
             assert HttpMethod=='PUT' and Params['IfNoneMatch']=='*'
-            assert Params['Key'].startswith((app.TRACKS+'panel-',app.VIDEOS))
+            assert Params['Key'].startswith((app.TRACKS+'panel-',app.VIDEOS,app.READY))
             return 'new-only'
         assert method=='get_object' and HttpMethod=='GET'
         assert Params['Bucket']==app.BUCKET and ExpiresIn <= 6*3600
@@ -51,12 +52,19 @@ class Dashboard(unittest.TestCase):
         app.publish(s, now)
         index = json.loads(s.data)
         self.assertEqual([len(index['lists'][p]) for p in [app.VIDEOS,app.TRACKS,app.TITLES,app.DRAFTS]], [2,1,2,1])
-        self.assertEqual(len(index['reads']), 8)
-        self.assertEqual(len(index['uploads']),19)
+        self.assertEqual([r[0] for r in index['lists'][app.READY]], ['tiktok-antalya/008.MP4'])
+        self.assertEqual(len(index['reads']), 9)
+        self.assertEqual(len(index['uploads']),29)
         paths=set()
         for scope,slots in index['uploads'].items():
             channel,ext=scope.split('.')
-            prefix='music/' if channel=='music' else app.VIDEOS+channel+'/'
+            if channel.startswith('ready-'):
+                role = channel.removeprefix('ready-')
+                self.assertIn(role, app.CHANNELS[:-1])
+                self.assertIn(ext, ('mp4', 'mov'))
+                prefix = app.READY + role + '/'
+            else:
+                prefix = 'music/' if channel=='music' else app.VIDEOS+channel+'/'
             for ticket in slots:
                 self.assertEqual(ticket['put'],'new-only')
                 self.assertTrue(ticket['key'].startswith(prefix+'panel-'))
