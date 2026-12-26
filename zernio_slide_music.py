@@ -12,7 +12,13 @@ from urllib.parse import urlsplit
 import manual_copy as state
 
 ROOT = 'state/piyaso/slide-music-v1/'
-HANDLES = {'tiktok-antalya': 'piyasoo.com', 'tiktok-izmir': 'ihsankayaa0'}
+PRIMARY_HANDLES = {'tiktok-antalya': 'piyasoo.com', 'tiktok-izmir': 'ihsankayaa0'}
+CITY_HANDLES = {'tiktok-ankara': 'nurayyildizz06', 'tiktok-istanbul': 'inceselinn'}
+HANDLES = PRIMARY_HANDLES | CITY_HANDLES
+
+
+def workspace(role):
+    return 'ZERNIO_CITY_API_KEY' if role in CITY_HANDLES else 'ZERNIO_API_KEY'
 CLIP = re.compile(r'[0-9]{8,32}')
 ACCOUNT = re.compile(r'[a-f0-9]{24}')
 PANEL_SHORTLIST = (
@@ -33,8 +39,8 @@ class NoRedirect(HTTPRedirectHandler):
 HTTP = build_opener(NoRedirect)
 
 
-def api(base, path, body=None, request_id=None):
-    headers = {'Authorization': 'Bearer ' + os.environ['ZERNIO_API_KEY']}
+def api(base, path, body=None, request_id=None, key_name='ZERNIO_API_KEY'):
+    headers = {'Authorization': 'Bearer ' + os.environ[key_name]}
     if request_id:
         headers['Idempotency-Key'] = request_id
     data = None
@@ -48,18 +54,19 @@ def api(base, path, body=None, request_id=None):
         raise RuntimeError(f'Zernio HTTP {exc.code}') from None
 
 
-def v1(path, body=None):
-    return api('https://zernio.com/api/v1/', path, body)
+def v1(path, body=None, *, key_name='ZERNIO_API_KEY'):
+    return api('https://zernio.com/api/v1/', path, body, key_name=key_name)
 
 
-def v2(path, body=None, request_id=None):
-    return api('https://api.zernio.com/v2/', path, body, request_id)
+def v2(path, body=None, request_id=None, *, key_name='ZERNIO_API_KEY'):
+    return api('https://api.zernio.com/v2/', path, body, request_id, key_name)
 
 
-def accounts():
-    rows = v1('accounts?platform=tiktok')['accounts']
+def accounts(key_name='ZERNIO_API_KEY'):
+    rows = v1('accounts?platform=tiktok',key_name=key_name)['accounts']
     matched = {}
-    for role, name in HANDLES.items():
+    handles = CITY_HANDLES if key_name == 'ZERNIO_CITY_API_KEY' else PRIMARY_HANDLES
+    for role, name in handles.items():
         candidates = [r['_id'] for r in rows if r.get('platform') == 'tiktok'
                       and r.get('isActive') is True and r.get('username', '').lower().lstrip('@') == name
                       and ACCOUNT.fullmatch(r.get('_id', ''))]
@@ -81,11 +88,11 @@ def preview_url(value):
     return ''
 
 
-def tracks(account_id):
+def tracks(account_id, key_name='ZERNIO_API_KEY'):
     if not ACCOUNT.fullmatch(account_id):
         raise ValueError('Invalid Zernio account ID')
     result = {}
-    for row in v1(f'accounts/{account_id}/tiktok/commercial-music?countryCode=TR')['tracks']:
+    for row in v1(f'accounts/{account_id}/tiktok/commercial-music?countryCode=TR',key_name=key_name)['tracks']:
         clip = row.get('clip') or {}
         track_id = str(clip.get('id') or '')
         if not CLIP.fullmatch(track_id) or track_id in result:
@@ -121,24 +128,34 @@ def choose_track(ids, available, scheduled_at):
 
 
 def catalog(s3, ticket):
-    if not os.getenv('ZERNIO_API_KEY'):
-        return {}
     from secrets import token_hex
     out = {}
-    for role, account_id in accounts().items():
-        available = tracks(account_id)
-        approved = selected(s3,role) or []
-        choices = dict.fromkeys((*PANEL_SHORTLIST, *approved))
-        out[role] = {
-            'tracks': [available[i] for i in choices if i in available],
-            'selected': approved,
-            'writes': [ticket(s3, ROOT+role+'/choices/'+token_hex(16)+'.json') for _ in range(12)],
-        }
+    for key_name in ('ZERNIO_API_KEY','ZERNIO_CITY_API_KEY'):
+        if not os.getenv(key_name):
+            continue
+        try:
+            matched = accounts(key_name)
+        except (RuntimeError, ValueError, KeyError) as exc:
+            print(key_name, 'account check unavailable:', type(exc).__name__)
+            continue
+        for role, account_id in matched.items():
+            try:
+                available = tracks(account_id,key_name)
+            except (RuntimeError, ValueError, KeyError) as exc:
+                print(role, 'commercial music unavailable:', type(exc).__name__)
+                continue
+            approved = selected(s3,role) or []
+            choices = dict.fromkeys((*PANEL_SHORTLIST, *approved))
+            out[role] = {
+                'tracks': [available[i] for i in choices if i in available],
+                'selected': approved,
+                'writes': [ticket(s3, ROOT+role+'/choices/'+token_hex(16)+'.json') for _ in range(12)],
+            }
     return out
 
 
-def upload_image(name, data):
-    info = v1('media/presign', {'filename': name, 'contentType':'image/jpeg','size':len(data)})
+def upload_image(name, data, key_name='ZERNIO_API_KEY'):
+    info = v1('media/presign', {'filename': name, 'contentType':'image/jpeg','size':len(data)},key_name=key_name)
     upload, public = info['uploadUrl'], info['publicUrl']
     for url in (upload, public):
         p = urlsplit(url)
@@ -160,18 +177,19 @@ def schedule(s3, job, now, photos, caption, ids):
     if any(state.get(s3,prefix+name) is not None for name in
            ('tiktok-confirmed.json','tiktok-pending.json','rotation.json','metadata.json')):
         return 'occupied'
-    account = accounts()[job.channel]
-    clip = choose_track(ids, tracks(account), job.scheduled_at)
+    key_name = workspace(job.channel)
+    account = accounts(key_name)[job.channel]
+    clip = choose_track(ids, tracks(account,key_name), job.scheduled_at)
     if clip is None:
         state.put_once(s3,prefix+'tiktok-pending.json',
                        {'due':job.scheduled_at,'kind':'slide','provider':'zernio','status':'music-unavailable'})
         return 'no approved commercial music available'
-    limits = v2(f'accounts/{account}/publishing-limits?mediaType=photo')
+    limits = v2(f'accounts/{account}/publishing-limits?mediaType=photo',key_name=key_name)
     if (limits.get('canPostMore') is not True or
             not any(x.get('value') == 'PUBLIC_TO_EVERYONE' for x in limits['privacyLevels']) or
             not any(x.get('value') == 'brand_organic' for x in limits['commercialContentTypes'])):
         raise ValueError('Zernio account cannot publish a public brand photo post')
-    assets = [upload_image(name, data) for name,data in photos(s3,job)]
+    assets = [upload_image(name, data,key_name) for name,data in photos(s3,job)]
     if not 2 <= len(assets) <= 10:
         raise ValueError('Incomplete photo set')
     if due <= datetime.now(due.tzinfo)+timedelta(minutes=5):
@@ -189,7 +207,7 @@ def schedule(s3, job, now, photos, caption, ids):
     payload = {'content':caption,'scheduledFor':job.scheduled_at,'timezone':'Europe/Istanbul',
                'mediaItems':assets,
                'platforms':[{'platform':'tiktok','accountId':account,'platformOptions':options}]}
-    result = v2('posts',payload,sha256((job.channel+job.scheduled_at).encode()).hexdigest())
+    result = v2('posts',payload,sha256((job.channel+job.scheduled_at).encode()).hexdigest(),key_name=key_name)
     post = result.get('post',result)
     if (not post.get('id') or post['status'] != 'scheduled' or
             datetime.fromisoformat(post['scheduledFor'].replace('Z','+00:00')) != due):
@@ -198,3 +216,4 @@ def schedule(s3, job, now, photos, caption, ids):
                    {'id':post['id'],'channelId':account,'dueAt':job.scheduled_at,
                     'status':'scheduled','provider':'zernio','kind':'slide','sound':clip})
     return 'scheduled with approved commercial music'
+
