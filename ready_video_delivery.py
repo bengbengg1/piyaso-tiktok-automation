@@ -114,6 +114,7 @@ def main():
     channels = delivery.targets(store, group, config)
     now = datetime.now(delivery.TR)
     due = now.replace(hour=21, minute=30, second=0, microsecond=0)
+    publish = publish and now.date().isoformat() >= os.environ['READY_VIDEO_START_DATE']
     if publish and (now.hour < 19 or (due - now).total_seconds() < 180):
         raise RuntimeError('Outside same-day scheduling window')
     errors = []
