@@ -20,6 +20,10 @@ PANEL_SHORTLIST = (
     "7618781552940828673",  # Sweet and cool city pop R&B(1687060)
     "6817547790831323138",  # Urban / Refreshing / R & B_No466_2
     "7055030359465052161",  # Gentle lo-fi, chill-out R & B(1160754)
+    "7054952631143254018",  # Funky Western-style R & B(1029643)
+    "6964535234368915457",  # Electro style jingle(99334)
+    "6830459092805355521",  # 【Refresh】 Transparency, Hope, Corporate VP, Introduction V
+    "7469112703342528528",  # MINHA BABY GIRL (INSTRUMENTAL)
 )
 
 
