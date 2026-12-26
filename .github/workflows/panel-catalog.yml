@@ -28,8 +28,10 @@ jobs:
       - run: python -m pip install boto3==1.43.18 Pillow==11.3.0
       - name: Refresh private catalog and notify authenticated panel service
         env:
+          ZERNIO_CITY_API_KEY: ${{ secrets.ZERNIO_CITY_API_KEY }}
           ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: python panel_catalog.py
+
