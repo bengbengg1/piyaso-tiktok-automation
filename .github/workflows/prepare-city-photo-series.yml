@@ -1,0 +1,35 @@
+name: Piyasoo - Şehir slayt serilerini sıraya al
+on:
+  push:
+    branches: [main]
+    paths: ['prepare_city_photo_series.py', '.github/workflows/prepare-city-photo-series.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: prepare-city-photo-series
+  cancel-in-progress: false
+jobs:
+  import:
+    if: github.repository == 'bengbengg1/piyaso-tiktok-automation' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [tiktok-ankara, tiktok-antalya, tiktok-istanbul, tiktok-izmir]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Convert ordered PNG sets to verified private JPGs
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          SLIDE_ROLE: ${{ matrix.role }}
+        run: python prepare_city_photo_series.py "$SLIDE_ROLE"
