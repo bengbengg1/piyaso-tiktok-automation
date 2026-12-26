@@ -102,7 +102,7 @@ def main():
             if role in zernio_slide_music.HANDLES:
                 approved_music = zernio_slide_music.selected(s,role)
                 if approved_music is not None:
-                    if not os.getenv('ZERNIO_API_KEY'):
+                    if not os.getenv(zernio_slide_music.workspace(role)):
                         raise RuntimeError('Zernio key unavailable')
                     caption = scheduled_caption(role, job.scheduled_at, cfg)+' '+cfg['hashtags']
                     print(role,zernio_slide_music.schedule(s,job,datetime.now(delivery.TR),photos,
@@ -120,3 +120,4 @@ def main():
 
 if __name__=='__main__':
     main()
+
