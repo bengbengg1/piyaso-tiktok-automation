@@ -54,3 +54,58 @@ jobs:
           except HTTPError as err:
               raise SystemExit('Zernio read check HTTP ' + str(err.code)) from None
           PY
+
+  second-workspace:
+    if: github.repository == 'bengbengg1/piyaso-tiktok-automation' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Match Ankara and Istanbul to their existing Buffer channel identities
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_CITIES_API_KEY }}
+          ZERNIO_CITY_API_KEY: ${{ secrets.ZERNIO_CITY_API_KEY }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import re
+          from urllib.error import HTTPError
+          from urllib.request import Request, urlopen
+          import buffer_setup
+          import buffer_cities
+
+          rows = buffer_setup.list_channels()
+          targets = buffer_cities.resolve(rows)
+          roles = ('tiktok-ankara', 'tiktok-istanbul')
+          expected = {}
+          for role in roles:
+              row = next(r for r in rows if r['id'] == targets[role])
+              handle = row['name'].strip().lower().lstrip('@')
+              if not re.fullmatch(r'[a-z0-9._]{1,35}', handle):
+                  raise SystemExit('Buffer did not return the expected TikTok handle')
+              expected[role] = handle
+              print(role, 'Buffer handle:', '@' + handle)
+          key = os.getenv('ZERNIO_CITY_API_KEY', '')
+          if not key:
+              print('Second workspace secret not available. No external changes.')
+              raise SystemExit(0)
+
+          def get(path):
+              request = Request('https://zernio.com/api/v1/' + path, headers={'Authorization': 'Bearer ' + key})
+              with urlopen(request, timeout=35) as result:
+                  return json.load(result)
+
+          try:
+              accounts = [a for a in get('accounts?platform=tiktok')['accounts']
+                          if a.get('platform') == 'tiktok' and a.get('isActive') is True]
+              for role, handle in expected.items():
+                  candidates = [a['_id'] for a in accounts if a.get('username','').lower().lstrip('@') == handle]
+                  if len(candidates) != 1 or not re.fullmatch(r'[a-f0-9]{24}', candidates[0]):
+                      raise ValueError('Second workspace account mismatch: ' + role)
+                  tracks = get('accounts/' + candidates[0] + '/tiktok/commercial-music?countryCode=TR')['tracks']
+                  print(role, 'verified matching account, commercial clips:', sum(bool((t.get('clip') or {}).get('id')) for t in tracks))
+          except HTTPError as err:
+              raise SystemExit('Second workspace read check HTTP ' + str(err.code)) from None
+          PY
