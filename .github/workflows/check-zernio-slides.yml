@@ -1,0 +1,56 @@
+name: Piyasoo - Zernio slayt bağlantısını kontrol et
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/check-zernio-slides.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  read-only:
+    if: github.repository == 'bengbengg1/piyaso-tiktok-automation' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify TikTok destinations and commercial music access
+        env:
+          ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import re
+          from urllib.error import HTTPError
+          from urllib.request import Request, urlopen
+
+          key = os.environ.get('ZERNIO_API_KEY')
+          if not key:
+              print('ZERNIO_API_KEY is not present. No posts created.')
+              raise SystemExit(0)
+
+          def get(path):
+              request = Request('https://zernio.com/api/v1/' + path,
+                                headers={'Authorization': 'Bearer ' + key})
+              with urlopen(request, timeout=35) as response:
+                  return json.load(response)
+
+          try:
+              rows = get('accounts?platform=tiktok')['accounts']
+              accounts = [r for r in rows if r.get('platform') == 'tiktok' and r.get('isActive') is True]
+              if len(accounts) != 2:
+                  raise ValueError('Expected two active TikTok accounts')
+              print('Two active TikTok accounts. Read-only check.')
+              for account in accounts:
+                  username = account.get('username', '')
+                  account_id = account['_id']
+                  if not re.fullmatch(r'[A-Za-z0-9._@]{1,35}', username) or not re.fullmatch(r'[a-f0-9]{24}', account_id):
+                      raise ValueError('Unexpected account format')
+                  tracks = get('accounts/' + account_id + '/tiktok/commercial-music?countryCode=TR')['tracks']
+                  eligible = sum(bool((track.get('clip') or {}).get('id')) for track in tracks)
+                  print(username, 'commercial music clips:', eligible)
+                  if not eligible:
+                      raise ValueError('No commercial sound clips available')
+              if not any(a['username'].lower().lstrip('@') == 'piyasoo.com' for a in accounts):
+                  raise ValueError('Antalya account not found')
+          except HTTPError as err:
+              raise SystemExit('Zernio read check HTTP ' + str(err.code)) from None
+          PY
