@@ -24,6 +24,12 @@
     "tiktok-istanbul", "tiktok-ankara", "tiktok-izmir", "tiktok-antalya",
     "instagram-piyasoo", "instagram-influencer"
   ],
+  "slide_iso_weekdays": {
+    "tiktok-istanbul": [2, 4, 6],
+    "tiktok-ankara": [1, 3, 6],
+    "tiktok-izmir": [2, 5, 7],
+    "tiktok-antalya": [3, 5, 7]
+  },
   "weekday_times": {
     "instagram-influencer": {
       "tuesday": ["15:30", "20:30"],

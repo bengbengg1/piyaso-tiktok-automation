@@ -80,7 +80,7 @@ def build(s, now):
                 and item['Size'] <= 24576):
             record(TITLES, path, item)
     today = set(slots(now))
-    signals = {'metadata.json','failed.json','title.png','tiktok-confirmed.json','instagram-confirmed.json',
+    signals = {'slide.json','metadata.json','failed.json','title.png','tiktok-confirmed.json','instagram-confirmed.json',
                'tiktok-pending.json','instagram-pending.json'}
     for path, _ in listings(s, DRAFTS):
         job, _, name = path.partition('/')
@@ -89,6 +89,7 @@ def build(s, now):
     for group in ('cities','antalya','instagram'):
         allow(INSIGHTS + group + '.json')
     return {'version':1, 'at':iso(now),'expires':iso(now + timedelta(seconds=TTL-90)),
+            'slideDays':json.loads(Path(__file__).with_name('config.json').read_text())['slide_iso_weekdays'],
             'lists':listing, 'reads':reads}
 
 

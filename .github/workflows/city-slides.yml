@@ -1,0 +1,39 @@
+name: Piyasoo - Şehir slaytları
+on:
+  schedule:
+    - cron: '10 5 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: city-slides
+  cancel-in-progress: false
+jobs:
+  slides:
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: cities
+            token: BUFFER_CITIES_API_KEY
+          - group: antalya
+            token: BUFFER_API_KEY
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Schedule approved TikTok photos for 12.30 Turkey time
+        env:
+          ACCOUNT_GROUP: ${{ matrix.group }}
+          BUFFER_API_KEY: ${{ secrets[matrix.token] }}
+          BUFFER_CHANNEL_ID: ${{ matrix.group == 'antalya' && secrets.BUFFER_CHANNEL_ID || '' }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: python city_slides.py

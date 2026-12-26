@@ -24,7 +24,7 @@ MUTATION = """mutation Schedule($input: CreatePostInput!) {
 }"""
 
 
-def upload(video, filename, org):
+def upload(video, filename, org, kind='video'):
     if not 0 < len(video) <= 100*1024**2:
         raise ValueError('Buffer upload must be 1 byte to 100 MiB')
     def encode(s):
@@ -36,8 +36,8 @@ def upload(video, filename, org):
         'Upload-Metadata': 'filename '+encode(filename)+',organizationId '+encode(org)})
     with urlopen(req,timeout=120) as response:
         asset = json.load(response)
-    if asset.get('type') != 'video' or asset.get('status') != 'ready':
-        raise RuntimeError('Video not ready')
+    if asset.get('type') != kind or asset.get('status') != 'ready':
+        raise RuntimeError('Media not ready')
     return asset['id']
 
 

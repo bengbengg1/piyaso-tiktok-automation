@@ -119,7 +119,8 @@ def rotation_jobs(s3, config, day, save=False):
             row = pool[(day.toordinal() * len(times) + index) % len(pool)]
             job = Job(row['Key'], row['Size'], row['ETag'], None, channel,
                       f'{day.isoformat()}T{clock}:00+03:00')
-            if job.prefix+'metadata.json' in existing:
+            if any(job.prefix+flag in existing for flag in (
+                    'metadata.json','tiktok-pending.json','tiktok-confirmed.json')):
                 continue
             # Freeze the source across retries, including changes to the folder.
             key = job.prefix+'rotation.json'

@@ -61,15 +61,15 @@ def receipts(s, channels, cfg, now):
                         or post.get('schedulingType')!='automatic' or post['id'] in seen):
                     continue
                 seen.add(post['id'])
-                yield (role,date,post['id'],channel['id'])
+                yield (role,date,post['id'],channel['id'],post.get('kind','video'))
 
 
 def report_row(ref, post):
-    role, date, identifier, channel = ref
+    role, date, identifier, channel = ref[:4]
     if (not post or post.get('id')!=identifier or post.get('channelId')!=channel
             or post.get('schedulingType')!='automatic'):
         return None
-    row = dict(channel=role, due=date, status=post['status'], sent=post.get('sentAt'))
+    row = dict(channel=role, kind='slide' if ref[4:]==('slide',) else 'video', due=date, status=post['status'], sent=post.get('sentAt'))
     if row['status']=='sent':
         link=post.get('externalLink') or ''
         url=urlsplit(link)
