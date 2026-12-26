@@ -14,6 +14,7 @@ from urllib.error import HTTPError
 import storage_client as storage
 from social_captions import channel_times
 import panel_slides
+import ready_video_delivery
 import zernio_slide_music
 
 BUCKET = storage.BUCKET
@@ -110,6 +111,48 @@ def check_upload(s):
     print('Isolated upload, overwrite protection and readback verified')
 
 
+def ready_queue(s, items):
+    queue = {}
+    for path, size, etag, _ in items:
+        role, name = path.split('/')
+        if name.startswith('.') or size > ready_video_delivery.MAX_BYTES:
+            continue
+        if role not in queue:
+            prefix = ready_video_delivery.RECEIPTS + role + '/files/'
+            used = {Path(key).stem for key, _ in listings(s, prefix)}
+            queue[role] = [0, used]
+        count, used = queue[role]
+        file_id = ready_video_delivery.fingerprint({'ETag': etag, 'Size': size})
+        if file_id not in used:
+            used.add(file_id)
+            queue[role][0] = count + 1
+    return {role: count for role, (count, _) in queue.items()}
+
+
+def tiktok_profiles():
+    profiles = {}
+    for key, handles in (('ZERNIO_API_KEY', zernio_slide_music.PRIMARY_HANDLES),
+                         ('ZERNIO_CITY_API_KEY', zernio_slide_music.CITY_HANDLES)):
+        if not os.getenv(key):
+            continue
+        try:
+            accounts = zernio_slide_music.v1('accounts?platform=tiktok', key_name=key)['accounts']
+            for role, handle in handles.items():
+                matches = [row for row in accounts if row.get('platform') == 'tiktok'
+                           and row.get('isActive') is True
+                           and str(row.get('username', '')).lower().lstrip('@') == handle]
+                if len(matches) != 1:
+                    continue
+                row = matches[0]
+                avatar = next((url for field in ('profilePicture', 'profilePictureUrl', 'avatarUrl', 'avatar',
+                                                 'profileImageUrl', 'profile_image_url')
+                               if (url := zernio_slide_music.preview_url(row.get(field)))), '')
+                profiles[role] = {'handle': handle, 'avatar': avatar}
+        except (OSError, TypeError, ValueError, KeyError, RuntimeError) as exc:
+            print('TikTok profile details unavailable:', type(exc).__name__)
+    return profiles
+
+
 def build(s, now):
     """Keep only the four libraries, today's status flags and private analytics.
     Never read or include any Buffer receipt, raw drafts, setting or client secret.
@@ -156,7 +199,8 @@ def build(s, now):
     except Exception as exc:
         print('Commercial music catalog unavailable:', type(exc).__name__)
         slide_music = {}
-    return {'slideMusic':slide_music,'slideSeries':slide_series, 'slideUploads':slide_uploads, 'version':1, 'at':iso(now),'expires':iso(now + timedelta(seconds=TTL-90)),
+    return {'readyQueue':ready_queue(s, listing[READY]), 'tiktokProfiles':tiktok_profiles(),
+            'slideMusic':slide_music,'slideSeries':slide_series, 'slideUploads':slide_uploads, 'version':1, 'at':iso(now),'expires':iso(now + timedelta(seconds=TTL-90)),
             'slideDays':json.loads(Path(__file__).with_name('config.json').read_text())['slide_iso_weekdays'],
             'lists':listing, 'reads':reads, 'uploads':upload_slots(s)}
 
