@@ -5,6 +5,10 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 import json
 import re
+import os
+from urllib.parse import quote, urlparse
+from urllib.request import build_opener, HTTPRedirectHandler, Request
+from urllib.error import HTTPError
 
 import storage_client as storage
 from social_captions import channel_times
@@ -100,8 +104,44 @@ def publish(s, now):
     print('Private index stored and verified')
 
 
+SERVICE = 'https://piyasoo-github-sync.burak-esoy-7169.chatgpt.site'
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def notify(s):
+    # Only a short-lived GET for the private index. No bucket keys or public artifacts.
+    link = s.generate_presigned_url('get_object', Params={'Bucket': BUCKET, 'Key': DEST},
+                                    ExpiresIn=TTL, HttpMethod='GET')
+    aud = SERVICE + '/github/' + sha256(link.encode()).hexdigest()
+    endpoint = os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']
+    if urlparse(endpoint).scheme != 'https' or not urlparse(endpoint).hostname.endswith('.actions.githubusercontent.com'):
+        raise ValueError('unexpected issuer endpoint')
+    request = Request(endpoint + ('&' if '?' in endpoint else '?') + 'audience=' + quote(aud,safe=''),
+                      headers={'Authorization':'Bearer ' + os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})
+    http = build_opener(NoRedirect)
+    with http.open(request,timeout=15) as r:
+        token = json.load(r)['value']
+    body = json.dumps({'url': link}).encode()
+    upload = Request(SERVICE+'/github', data=body,
+                     headers={'Content-Type':'application/json','X-GitHub-OIDC':token})
+    try:
+        with http.open(upload,timeout=25) as r:
+            if r.status != 204:
+                raise RuntimeError('Unconfirmed delivery')
+    except HTTPError as exc:
+        print('Panel service HTTP status:',exc.code)
+        raise
+    print('Private panel delivery confirmed')
+
+
 if __name__=='__main__':
     try:
-        publish(storage.client(), datetime.now(timezone.utc))
+        client = storage.client()
+        publish(client, datetime.now(timezone.utc))
+        notify(client)
     except Exception as exc:
         raise SystemExit('Private index update failed: ' + type(exc).__name__) from None
