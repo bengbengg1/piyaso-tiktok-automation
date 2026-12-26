@@ -30,7 +30,7 @@ class Storage:
     def generate_presigned_url(self, method, Params, ExpiresIn, HttpMethod):
         if method=='put_object':
             assert HttpMethod=='PUT' and Params['IfNoneMatch']=='*'
-            assert Params['Key'].startswith((app.TRACKS+'panel-',app.VIDEOS,app.READY))
+            assert Params['Key'].startswith((app.TRACKS+'panel-',app.VIDEOS,app.READY,app.panel_slides.INBOX))
             return 'new-only'
         assert method=='get_object' and HttpMethod=='GET'
         assert Params['Bucket']==app.BUCKET and ExpiresIn <= 6*3600
@@ -55,6 +55,13 @@ class Dashboard(unittest.TestCase):
         self.assertEqual([r[0] for r in index['lists'][app.READY]], ['tiktok-antalya/008.MP4'])
         self.assertEqual(len(index['reads']), 9)
         self.assertEqual(len(index['uploads']),29)
+        self.assertEqual(set(index['slideUploads']), {'tiktok-antalya','tiktok-ankara','tiktok-izmir','tiktok-istanbul'})
+        for role, batches in index['slideUploads'].items():
+            self.assertEqual(len(batches), 3)
+            for batch in batches:
+                self.assertTrue(batch['claim']['key'].startswith(app.panel_slides.INBOX+role+'/'))
+                self.assertEqual(len(batch['photos']), 10)
+                self.assertTrue(batch['complete']['key'].endswith('/complete.json'))
         paths=set()
         for scope,slots in index['uploads'].items():
             channel,ext=scope.split('.')
