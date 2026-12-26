@@ -14,6 +14,7 @@ from urllib.error import HTTPError
 import storage_client as storage
 from social_captions import channel_times
 import panel_slides
+import zernio_slide_music
 
 BUCKET = storage.BUCKET
 DEST = 'state/piyaso/dashboard-v1/catalog.json'
@@ -150,7 +151,12 @@ def build(s, now):
     for group in ('cities','antalya','instagram'):
         allow(INSIGHTS + group + '.json')
     slide_series, slide_uploads = panel_slides.catalog(s, allow, upload_ticket)
-    return {'slideSeries':slide_series, 'slideUploads':slide_uploads, 'version':1, 'at':iso(now),'expires':iso(now + timedelta(seconds=TTL-90)),
+    try:
+        slide_music = zernio_slide_music.catalog(s, upload_ticket)
+    except Exception as exc:
+        print('Commercial music catalog unavailable:', type(exc).__name__)
+        slide_music = {}
+    return {'slideMusic':slide_music,'slideSeries':slide_series, 'slideUploads':slide_uploads, 'version':1, 'at':iso(now),'expires':iso(now + timedelta(seconds=TTL-90)),
             'slideDays':json.loads(Path(__file__).with_name('config.json').read_text())['slide_iso_weekdays'],
             'lists':listing, 'reads':reads, 'uploads':upload_slots(s)}
 
