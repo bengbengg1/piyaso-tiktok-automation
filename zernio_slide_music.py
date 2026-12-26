@@ -15,6 +15,14 @@ ROOT = 'state/piyaso/slide-music-v1/'
 HANDLES = {'tiktok-antalya': 'piyasoo.com', 'tiktok-izmir': 'ihsankayaa0'}
 CLIP = re.compile(r'[0-9]{8,32}')
 ACCOUNT = re.compile(r'[a-f0-9]{24}')
+PANEL_SHORTLIST = (
+    "6930291170371995650",  # Beautiful and refreshing minimal electro company V(967272)
+    "7618781552940828673",  # Sweet and cool city pop R&B(1687060)
+    "6817547790831323138",  # Urban / Refreshing / R & B_No466_2
+    "7055030359465052161",  # Gentle lo-fi, chill-out R & B(1160754)
+    "6886076062573266946",  # Race Day
+    "7075908388312139777",  # Run / seaside / early morning / comfortable EDM loop(1213476)
+)
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -118,10 +126,12 @@ def catalog(s3, ticket):
     from secrets import token_hex
     out = {}
     for role, account_id in accounts().items():
-        rows = list(tracks(account_id).values())
+        available = tracks(account_id)
+        approved = selected(s3,role) or []
+        choices = dict.fromkeys((*PANEL_SHORTLIST, *approved))
         out[role] = {
-            'tracks': rows,
-            'selected': selected(s3,role) or [],
+            'tracks': [available[i] for i in choices if i in available],
+            'selected': approved,
             'writes': [ticket(s3, ROOT+role+'/choices/'+token_hex(16)+'.json') for _ in range(12)],
         }
     return out
