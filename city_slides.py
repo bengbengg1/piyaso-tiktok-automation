@@ -9,6 +9,7 @@ import clean_queue as queue
 import instagram_delivery as delivery
 import manual_copy as store
 import storage_client
+import zernio_slide_music
 from social_captions import channel_times, scheduled_caption
 
 LIMIT = 20_000_000
@@ -98,6 +99,15 @@ def main():
             if store.get(s,f'slides/{role}/{now.date()}/ready.json') is None:
                 print(role, 'no set, retain video')
                 continue
+            if role in zernio_slide_music.HANDLES:
+                approved_music = zernio_slide_music.selected(s,role)
+                if approved_music is not None:
+                    if not os.getenv('ZERNIO_API_KEY'):
+                        raise RuntimeError('Zernio key unavailable')
+                    caption = scheduled_caption(role, job.scheduled_at, cfg)+' '+cfg['hashtags']
+                    print(role,zernio_slide_music.schedule(s,job,datetime.now(delivery.TR),photos,
+                                                         caption,approved_music))
+                    continue
             if channels is None:
                 channels=delivery.targets(s,group,cfg)
             print(role,schedule(s,job,channels[role],cfg,datetime.now(delivery.TR)))
