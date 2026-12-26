@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 import json
 import re
 import os
+import secrets
 from urllib.parse import quote, urlparse
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 from urllib.error import HTTPError
@@ -52,6 +53,55 @@ def iso(t):
     return t.astimezone(timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z')
 
 
+# Each signed upload can create one new object only. Existing library and
+# state keys cannot be supplied by the panel or overwritten.
+def upload_ticket(s, key):
+    params = {'Bucket': BUCKET, 'Key': key}
+    put = s.generate_presigned_url('put_object',Params=dict(params, IfNoneMatch='*'),
+                                   ExpiresIn=TTL, HttpMethod='PUT')
+    get = s.generate_presigned_url('get_object',Params=params,ExpiresIn=TTL,HttpMethod='GET')
+    return {'key':key,'put':put,'get':get}
+
+
+def upload_slots(s):
+    out = {}
+    for channel in CHANNELS + ('music',):
+        root = TRACKS if channel == 'music' else VIDEOS + channel + '/'
+        for ext in (('mp3',) if channel == 'music' else ('mp4','mov','mkv')):
+            out[channel + '.' + ext] = [
+                upload_ticket(s,root+'panel-'+secrets.token_hex(16)+'.'+ext) for _ in range(24)]
+    return out
+
+
+def check_upload(s):
+    # Disposable random probe outside every publishing prefix. Never echo its URLs.
+    key = 'state/piyaso/dashboard-v1/checks/'+secrets.token_hex(16)+'.bin'
+    ticket = upload_ticket(s,key)
+    http = build_opener(NoRedirect)
+    data = secrets.token_bytes(128)
+    def send():
+        req = Request(ticket['put'],data=data,method='PUT',
+                      headers={'If-None-Match':'*','Content-Type':'application/octet-stream'})
+        with http.open(req,timeout=30) as r:
+            if r.status != 200:
+                raise RuntimeError('upload test')
+    send()
+    try:
+        try:
+            send()
+        except HTTPError as e:
+            if e.code != 412:
+                raise
+        else:
+            raise RuntimeError('overwrite test')
+        with http.open(ticket['get'],timeout=30) as r:
+            if r.read(129) != data:
+                raise RuntimeError('readback')
+    finally:
+        s.delete_object(Bucket=BUCKET,Key=key)
+    print('Isolated upload, overwrite protection and readback verified')
+
+
 def build(s, now):
     """Keep only the four libraries, today's status flags and private analytics.
     Never read or include any Buffer receipt, raw drafts, setting or client secret.
@@ -90,7 +140,7 @@ def build(s, now):
         allow(INSIGHTS + group + '.json')
     return {'version':1, 'at':iso(now),'expires':iso(now + timedelta(seconds=TTL-90)),
             'slideDays':json.loads(Path(__file__).with_name('config.json').read_text())['slide_iso_weekdays'],
-            'lists':listing, 'reads':reads}
+            'lists':listing, 'reads':reads, 'uploads':upload_slots(s)}
 
 
 def publish(s, now):
@@ -142,6 +192,8 @@ def notify(s):
 if __name__=='__main__':
     try:
         client = storage.client()
+        if os.getenv('GITHUB_EVENT_NAME')=='push':
+            check_upload(client)
         publish(client, datetime.now(timezone.utc))
         notify(client)
     except Exception as exc:
