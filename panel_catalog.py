@@ -20,6 +20,7 @@ TITLES = 'state/manual-copy-v4/'
 DRAFTS = 'drafts/piyaso/ready/'
 VIDEOS = 'backgrounds/rotation/'
 TRACKS = 'music/'
+READY = 'ready-videos/'
 INSIGHTS = 'state/piyaso/insights-v1/'
 CHANNELS = ('tiktok-istanbul','tiktok-ankara','tiktok-izmir','tiktok-antalya',
             'instagram-piyasoo','instagram-influencer')
@@ -70,6 +71,11 @@ def upload_slots(s):
         for ext in (('mp3',) if channel == 'music' else ('mp4','mov','mkv')):
             out[channel + '.' + ext] = [
                 upload_ticket(s,root+'panel-'+secrets.token_hex(16)+'.'+ext) for _ in range(24)]
+    for channel in CHANNELS[:-1]:
+        for ext in ('mp4','mov'):
+            out['ready-' + channel + '.' + ext] = [
+                upload_ticket(s, READY + channel + '/panel-' + secrets.token_hex(16) + '.' + ext)
+                for _ in range(24)]
     return out
 
 
@@ -106,7 +112,7 @@ def build(s, now):
     """Keep only the four libraries, today's status flags and private analytics.
     Never read or include any Buffer receipt, raw drafts, setting or client secret.
     """
-    listing = {p:[] for p in (VIDEOS, TRACKS, TITLES, DRAFTS)}
+    listing = {p:[] for p in (VIDEOS, TRACKS, TITLES, DRAFTS, READY)}
     reads = {}
 
     def allow(key):
@@ -122,6 +128,10 @@ def build(s, now):
         parts = path.split('/')
         if len(parts)==2 and parts[0] in CHANNELS and Path(parts[1]).suffix.lower() in ('.mp4','.mov','.mkv'):
             record(VIDEOS, path, item)
+    for path, item in listings(s, READY):
+        parts = path.split('/')
+        if len(parts) == 2 and parts[0] in CHANNELS[:-1] and Path(parts[1]).suffix.lower() in ('.mp4','.mov'):
+            record(READY, path, item)
     for path, item in listings(s, TRACKS):
         if '/' not in path and path.lower().endswith('.mp3') and item['Size'] <= 104857600:
             record(TRACKS, path, item)
