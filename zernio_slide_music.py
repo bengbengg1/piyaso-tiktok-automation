@@ -20,8 +20,6 @@ PANEL_SHORTLIST = (
     "7618781552940828673",  # Sweet and cool city pop R&B(1687060)
     "6817547790831323138",  # Urban / Refreshing / R & B_No466_2
     "7055030359465052161",  # Gentle lo-fi, chill-out R & B(1160754)
-    "6886076062573266946",  # Race Day
-    "7075908388312139777",  # Run / seaside / early morning / comfortable EDM loop(1213476)
 )
 
 
