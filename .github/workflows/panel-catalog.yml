@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['panel_catalog.py', '.github/workflows/panel-catalog.yml', 'config.json']
+    paths: ['panel_catalog.py', 'panel_slides.py', '.github/workflows/panel-catalog.yml', 'config.json']
   workflow_run:
     workflows: ['Piyasoo - Günlük müzikli video ve otomatik yayın', 'Piyasoo - Özel yayın raporu']
     branches: [main]
@@ -20,12 +20,12 @@ jobs:
   refresh:
     if: github.repository == 'bengbengg1/piyaso-tiktok-automation' && github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: python -m pip install boto3==1.43.18
+      - run: python -m pip install boto3==1.43.18 Pillow==11.3.0
       - name: Refresh private catalog and notify authenticated panel service
         env:
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
