@@ -34,7 +34,8 @@ jobs:
       - name: Check channels and schedule ready videos when enabled
         run: python ready_video_delivery.py
         env:
-          READY_VIDEO_LIVE: 'false'
+          READY_VIDEO_LIVE: 'true'
+          READY_VIDEO_START_DATE: '2026-12-27'
           ACCOUNT_GROUP: ${{ matrix.group }}
           BUFFER_API_KEY: ${{ secrets[matrix.token] }}
           BUFFER_CHANNEL_ID: ${{ matrix.group == 'antalya' && secrets.BUFFER_CHANNEL_ID || '' }}
