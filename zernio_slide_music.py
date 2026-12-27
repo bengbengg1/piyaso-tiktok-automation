@@ -5,6 +5,7 @@ from hashlib import sha256
 import json
 import os
 import re
+from time import sleep
 from urllib.error import HTTPError
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.parse import urlsplit
@@ -169,9 +170,33 @@ def upload_image(name, data, key_name='ZERNIO_API_KEY'):
     return {'type':'image','url':public}
 
 
-def schedule(s3, job, now, photos, caption, ids):
+def wait_for_publication(post, account, key_name):
+    post_id = post['id']
+    for attempt in range(15):
+        for destination in post.get('platforms', []):
+            if destination.get('accountId') != account or destination.get('platform') != 'tiktok':
+                continue
+            if destination.get('status') == 'published':
+                url = urlsplit(destination.get('platformPostUrl') or '')
+                if url.scheme == 'https' and url.netloc in ('www.tiktok.com', 'tiktok.com'):
+                    return f'published {url.scheme}://{url.netloc}{url.path}'
+                return 'published on TikTok'
+            if destination.get('status') == 'failed':
+                raise RuntimeError('Zernio reported TikTok publication failed')
+        if post.get('status') in ('failed', 'cancelled'):
+            raise RuntimeError('Zernio reported publication failed')
+        if attempt < 14:
+            sleep(10)
+            result = v2(f'posts/{post_id}', key_name=key_name)
+            post = result.get('post', result)
+    raise RuntimeError('Zernio accepted the post, but TikTok publication is still unconfirmed')
+
+
+def schedule(s3, job, now, photos, caption, ids, *, publish_now=False):
     due = datetime.fromisoformat(job.scheduled_at)
-    if due <= now+timedelta(minutes=15):
+    if publish_now and due > now:
+        raise ValueError('Immediate publishing is only for a missed slot')
+    if not publish_now and due <= now+timedelta(minutes=15):
         raise ValueError('Outside the safe scheduling window')
     prefix = job.prefix
     if any(state.get(s3,prefix+name) is not None for name in
@@ -179,8 +204,10 @@ def schedule(s3, job, now, photos, caption, ids):
         return 'occupied'
     key_name = workspace(job.channel)
     account = accounts(key_name)[job.channel]
-    clip = choose_track(ids, tracks(account,key_name), job.scheduled_at)
-    if clip is None:
+    clip = choose_track(ids, tracks(account, key_name), job.scheduled_at) if ids else None
+    if clip is None and (ids or not publish_now):
+        if publish_now:
+            raise RuntimeError('Approved commercial music is unavailable in Zernio')
         state.put_once(s3,prefix+'tiktok-pending.json',
                        {'due':job.scheduled_at,'kind':'slide','provider':'zernio','status':'music-unavailable'})
         return 'no approved commercial music available'
@@ -192,7 +219,7 @@ def schedule(s3, job, now, photos, caption, ids):
     assets = [upload_image(name, data,key_name) for name,data in photos(s3,job)]
     if not 2 <= len(assets) <= 10:
         raise ValueError('Incomplete photo set')
-    if due <= datetime.now(due.tzinfo)+timedelta(minutes=5):
+    if not publish_now and due <= datetime.now(due.tzinfo)+timedelta(minutes=5):
         raise ValueError('Missed scheduling deadline')
     if state.get(s3,prefix+'rotation.json') or not state.put_once(s3,prefix+'tiktok-pending.json',
             {'channel':account,'due':job.scheduled_at,'kind':'slide','provider':'zernio','sound':clip}):
@@ -201,19 +228,28 @@ def schedule(s3, job, now, photos, caption, ids):
     options = {
         'privacyLevel':'PUBLIC_TO_EVERYONE','allowComment':True,'photoCoverIndex':0,
         'description':caption,'commercialContentType':'brand_organic',
-        'musicSoundInfo':{'musicSoundId':clip},'autoAddMusic':False,
+        'autoAddMusic':False,
         'contentPreviewConfirmed':True,'expressConsentGiven':True,
     }
-    payload = {'content':caption,'scheduledFor':job.scheduled_at,'timezone':'Europe/Istanbul',
-               'mediaItems':assets,
+    if clip is not None:
+        options['musicSoundInfo'] = {'musicSoundId': clip}
+    payload = {'content':caption,'timezone':'Europe/Istanbul','mediaItems':assets,
                'platforms':[{'platform':'tiktok','accountId':account,'platformOptions':options}]}
+    if publish_now:
+        payload['publishNow'] = True
+    else:
+        payload['scheduledFor'] = job.scheduled_at
     result = v2('posts',payload,sha256((job.channel+job.scheduled_at).encode()).hexdigest(),key_name=key_name)
     post = result.get('post',result)
-    if (not post.get('id') or post['status'] != 'scheduled' or
+    if not re.fullmatch(r'[A-Za-z0-9_-]{1,120}', post.get('id') or ''):
+        raise RuntimeError('Review ambiguous Zernio submission before retrying')
+    if not publish_now and (post['status'] != 'scheduled' or
             datetime.fromisoformat(post['scheduledFor'].replace('Z','+00:00')) != due):
         raise RuntimeError('Review ambiguous Zernio submission before retrying')
     state.put_once(s3,prefix+'tiktok-confirmed.json',
                    {'id':post['id'],'channelId':account,'dueAt':job.scheduled_at,
-                    'status':'scheduled','provider':'zernio','kind':'slide','sound':clip})
+                    'status':post['status'],'provider':'zernio','kind':'slide','sound':clip})
+    if publish_now:
+        return wait_for_publication(post, account, key_name)
     return 'scheduled with approved commercial music'
 
