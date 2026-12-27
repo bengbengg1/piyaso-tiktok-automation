@@ -1,6 +1,7 @@
 name: Piyasoo - Şehir slaytları
 on:
   schedule:
+    # Türkiye 08:10, 08:27, 08:48, ahead of the 09:10 video fallback.
     - cron: '10 5 * * *'
     - cron: '27 5 * * *'
     - cron: '48 5 * * *'
@@ -12,9 +13,6 @@ on:
       cities:
         description: 'Cities for an immediate Zernio recovery (e.g. antalya,izmir)'
         type: string
-  push:
-    branches: [main]
-    paths: ['.github/workflows/city-slides.yml']
 permissions:
   contents: read
 concurrency:
@@ -44,8 +42,8 @@ jobs:
       - name: Deliver approved city slides
         env:
           ACCOUNT_GROUP: ${{ matrix.group }}
-          PUBLISH_SLIDES_DATE: ${{ github.event_name == 'push' && '2026-12-27' || inputs.publish_date }}
-          PUBLISH_SLIDE_CITIES: ${{ github.event_name == 'push' && 'antalya,izmir' || inputs.cities }}
+          PUBLISH_SLIDES_DATE: ${{ inputs.publish_date }}
+          PUBLISH_SLIDE_CITIES: ${{ inputs.cities }}
           BUFFER_API_KEY: ${{ secrets[matrix.token] }}
           BUFFER_CHANNEL_ID: ${{ matrix.group == 'antalya' && secrets.BUFFER_CHANNEL_ID || '' }}
           ZERNIO_CITY_API_KEY: ${{ secrets.ZERNIO_CITY_API_KEY }}

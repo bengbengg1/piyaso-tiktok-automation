@@ -80,7 +80,7 @@ def schedule(s, job, channel, cfg, now):
 
 def main():
     event = os.getenv('GITHUB_EVENT_NAME')
-    if os.getenv('GITHUB_REF') != 'refs/heads/main' or event not in ('schedule', 'workflow_dispatch', 'push'):
+    if os.getenv('GITHUB_REF') != 'refs/heads/main' or event not in ('schedule', 'workflow_dispatch'):
         raise SystemExit('Run city slides on the main branch')
     group=os.environ['ACCOUNT_GROUP']
     if group not in ('cities','antalya'):
@@ -97,8 +97,6 @@ def main():
                 or any(noon(role, now.date(), cfg) is None for role in roles)):
             raise SystemExit('Specify today in Turkey and only cities with a slide slot today')
     else:
-        if event == 'push':
-            raise SystemExit('A push is only allowed for the dated slide recovery')
         roles = cfg['slide_iso_weekdays']
     s=storage_client.client()
     failed=False
