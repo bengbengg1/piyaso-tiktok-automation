@@ -2,6 +2,19 @@ name: Piyasoo - Şehir slaytları
 on:
   schedule:
     - cron: '10 5 * * *'
+    - cron: '27 5 * * *'
+    - cron: '48 5 * * *'
+  workflow_dispatch:
+    inputs:
+      publish_date:
+        description: 'Missed slot date (YYYY-MM-DD in Türkiye). Leave blank to schedule normally.'
+        type: string
+      cities:
+        description: 'Cities for an immediate Zernio recovery (e.g. antalya,izmir)'
+        type: string
+  push:
+    branches: [main]
+    paths: ['.github/workflows/city-slides.yml']
 permissions:
   contents: read
 concurrency:
@@ -9,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   slides:
-    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    if: github.repository == 'bengbengg1/piyaso-tiktok-automation' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -28,9 +41,11 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
-      - name: Schedule approved TikTok photos for 12.30 Turkey time
+      - name: Deliver approved city slides
         env:
           ACCOUNT_GROUP: ${{ matrix.group }}
+          PUBLISH_SLIDES_DATE: ${{ github.event_name == 'push' && '2026-12-27' || inputs.publish_date }}
+          PUBLISH_SLIDE_CITIES: ${{ github.event_name == 'push' && 'antalya,izmir' || inputs.cities }}
           BUFFER_API_KEY: ${{ secrets[matrix.token] }}
           BUFFER_CHANNEL_ID: ${{ matrix.group == 'antalya' && secrets.BUFFER_CHANNEL_ID || '' }}
           ZERNIO_CITY_API_KEY: ${{ secrets.ZERNIO_CITY_API_KEY }}

@@ -79,17 +79,33 @@ def schedule(s, job, channel, cfg, now):
 
 
 def main():
-    if os.getenv('GITHUB_REF')!='refs/heads/main' or os.getenv('GITHUB_EVENT_NAME')!='schedule':
-        raise SystemExit('Scheduled main only')
+    event = os.getenv('GITHUB_EVENT_NAME')
+    if os.getenv('GITHUB_REF') != 'refs/heads/main' or event not in ('schedule', 'workflow_dispatch', 'push'):
+        raise SystemExit('Run city slides on the main branch')
     group=os.environ['ACCOUNT_GROUP']
     if group not in ('cities','antalya'):
         raise SystemExit('TikTok only')
     cfg=json.loads(Path('config.json').read_text())
-    s=storage_client.client()
     now=datetime.now(delivery.TR)
+    recovery_date = os.getenv('PUBLISH_SLIDES_DATE', '')
+    recovery_cities = os.getenv('PUBLISH_SLIDE_CITIES', '')
+    publish_now = bool(recovery_date or recovery_cities)
+    if publish_now:
+        roles = {f'tiktok-{city.strip()}' for city in recovery_cities.split(',')}
+        if (event == 'schedule' or recovery_date != now.date().isoformat()
+                or not roles <= zernio_slide_music.HANDLES.keys()
+                or any(noon(role, now.date(), cfg) is None for role in roles)):
+            raise SystemExit('Specify today in Turkey and only cities with a slide slot today')
+    else:
+        if event == 'push':
+            raise SystemExit('A push is only allowed for the dated slide recovery')
+        roles = cfg['slide_iso_weekdays']
+    s=storage_client.client()
     failed=False
     channels=None
     for role in cfg['slide_iso_weekdays']:
+        if role not in roles:
+            continue
         if (role=='tiktok-antalya') != (group=='antalya'):
             continue
         job=noon(role,now.date(),cfg)
@@ -97,22 +113,30 @@ def main():
             continue
         try:
             if store.get(s,f'slides/{role}/{now.date()}/ready.json') is None:
+                if publish_now:
+                    print(role, 'no approved slide set for today')
+                    failed = True
+                    continue
                 print(role, 'no set, retain video')
                 continue
             if role in zernio_slide_music.HANDLES:
                 approved_music = zernio_slide_music.selected(s,role)
-                if approved_music is not None:
+                if publish_now or approved_music is not None:
                     if not os.getenv(zernio_slide_music.workspace(role)):
                         raise RuntimeError('Zernio key unavailable')
                     caption = scheduled_caption(role, job.scheduled_at, cfg)+' '+cfg['hashtags']
-                    print(role,zernio_slide_music.schedule(s,job,datetime.now(delivery.TR),photos,
-                                                         caption,approved_music))
+                    result = zernio_slide_music.schedule(s, job, datetime.now(delivery.TR), photos,
+                                                        caption, approved_music, publish_now=publish_now)
+                    print(role, result)
+                    failed |= publish_now and result == 'occupied'
                     continue
             if channels is None:
                 channels=delivery.targets(s,group,cfg)
             print(role,schedule(s,job,channels[role],cfg,datetime.now(delivery.TR)))
         except Exception as exc:
             print(role,type(exc).__name__)
+            if publish_now and isinstance(exc, RuntimeError) and str(exc).startswith(('Zernio ', 'Approved commercial music')):
+                print(role, str(exc))
             failed=True
     if failed:
         raise SystemExit('Check private receipts before retrying')

@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 from unittest.mock import Mock, patch
 import city_slides as cs
 import private_insights
+import zernio_slide_music as zernio
 
 class CitySlides(unittest.TestCase):
     def setUp(self):
@@ -67,3 +68,41 @@ class CitySlides(unittest.TestCase):
         with patch.object(cs.store,'get',return_value=dict(publish=True,channel='tiktok-izmir',count=2,scheduled_at=self.job.scheduled_at)):
             with self.assertRaises(ValueError):
                 list(cs.photos(Mock(),self.job))
+
+    def test_zernio_recovery_publishes_a_missed_slide_once(self):
+        now = self.now.replace(hour=13)
+        destination = {
+            'accountId': 'account', 'platform': 'tiktok', 'status': 'published',
+            'platformPostUrl': 'https://www.tiktok.com/@piyasoo/photo/123',
+        }
+        values = {}
+
+        def put_once(_, key, value):
+            if key in values:
+                return False
+            values[key] = value
+            return True
+
+        responses = [
+            {'canPostMore': True, 'privacyLevels': [{'value': 'PUBLIC_TO_EVERYONE'}],
+             'commercialContentTypes': [{'value': 'brand_organic'}]},
+            {'id': 'post_123', 'status': 'publishing', 'platforms': []},
+            {'id': 'post_123', 'status': 'published', 'platforms': [destination]},
+        ]
+        with (patch.object(zernio.state, 'get', side_effect=lambda _, key: values.get(key)),
+              patch.object(zernio.state, 'put_once', side_effect=put_once),
+              patch.object(zernio, 'accounts', return_value={self.job.channel: 'account'}),
+              patch.object(zernio, 'upload_image', side_effect=[{'type': 'image'}, {'type': 'image'}]),
+              patch.object(zernio, 'v2', side_effect=responses) as api,
+              patch.object(zernio, 'sleep')):
+            photos = Mock(return_value=[('01.jpg', b'1'), ('02.jpg', b'2')])
+            self.assertEqual(zernio.schedule(None, self.job, now, photos, 'Caption', [], publish_now=True),
+                             'published https://www.tiktok.com/@piyasoo/photo/123')
+            self.assertEqual(zernio.schedule(None, self.job, now, photos, 'Caption', [], publish_now=True),
+                             'occupied')
+
+        payload = api.call_args_list[1].args[1]
+        self.assertTrue(payload['publishNow'])
+        self.assertNotIn('scheduledFor', payload)
+        self.assertEqual(api.call_count, 3)
+        self.assertEqual(values[self.job.prefix+'tiktok-confirmed.json']['id'], 'post_123')
